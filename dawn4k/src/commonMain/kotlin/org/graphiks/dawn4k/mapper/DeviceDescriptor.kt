@@ -23,9 +23,12 @@ import org.graphiks.webgpu.GPUDeviceDescriptor
 internal fun WGPUDeviceDescriptor.applyDeviceDescriptor(
     descriptor: GPUDeviceDescriptor?,
     allocator: MemoryAllocator,
+    dawnFeatureCodes: List<UInt> = emptyList(),
 ) {
+    // Standard and Dawn-extended names share one native required-features array.
     val features = descriptor?.requiredFeatures.orEmpty()
-    requiredFeatureCount = features.size.toULong()
-    requiredFeatures = allocator.allocateRequiredFeatures(features)
+    val codes = features.map { it.value } + dawnFeatureCodes
+    requiredFeatureCount = codes.size.toULong()
+    requiredFeatures = allocator.allocateRequiredFeatureCodes(codes)
     requiredLimits = descriptor?.requiredLimits?.let { allocator.allocateRequiredLimits(it) }
 }

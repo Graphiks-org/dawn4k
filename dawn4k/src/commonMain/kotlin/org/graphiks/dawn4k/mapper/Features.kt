@@ -51,10 +51,13 @@ internal fun copyDawnFeatures(features: WGPUSupportedFeatures): Set<DawnFeatureN
  * `NULL` + count 0). The array lives in [this] allocator's arena, consumed by
  * the native request call.
  */
-internal fun MemoryAllocator.allocateRequiredFeatures(features: List<GPUFeatureName>): NativeAddress? {
-    if (features.isEmpty()) return null
-    val values = UIntArray(features.size) { features[it].value }
-    val buffer = allocateBuffer(features.size.toULong() * 4uL)
-    buffer.writeUInts(values)
+internal fun MemoryAllocator.allocateRequiredFeatures(features: List<GPUFeatureName>): NativeAddress? =
+    allocateRequiredFeatureCodes(features.map { it.value })
+
+/** Same allocation from raw native codes — the Dawn-extended vocabulary path. */
+internal fun MemoryAllocator.allocateRequiredFeatureCodes(codes: List<UInt>): NativeAddress? {
+    if (codes.isEmpty()) return null
+    val buffer = allocateBuffer(codes.size.toULong() * 4uL)
+    buffer.writeUInts(codes.toUIntArray())
     return buffer.handler
 }

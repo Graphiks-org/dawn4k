@@ -112,9 +112,21 @@ class DawnAdapter internal constructor(
      */
     fun nativeHandle(): Long = handle.handler.rawValue
 
-    override suspend fun requestDevice(descriptor: GPUDeviceDescriptor?): Result<GPUDevice> = try {
+    override suspend fun requestDevice(descriptor: GPUDeviceDescriptor?): Result<GPUDevice> =
+        requestDevice(descriptor, emptyList())
+
+    /**
+     * Requests a device that also negotiates Dawn-extended features ([DawnFeatureName]): the
+     * native required-features array carries them next to the descriptor's standard names, and
+     * the request fails when the adapter cannot provide one.
+     */
+    suspend fun requestDevice(
+        descriptor: GPUDeviceDescriptor? = null,
+        dawnFeatures: List<DawnFeatureName> = emptyList(),
+    ): Result<GPUDevice> = try {
+        val dawnFeatureCodes = dawnFeatures.map { it.code }
         val session = runtime.openSessionOnAdapter(handle) { native, allocator ->
-            native.applyDeviceDescriptor(descriptor, allocator)
+            native.applyDeviceDescriptor(descriptor, allocator, dawnFeatureCodes)
         }
         Result.success(DawnDevice(session, descriptor, fallback))
     } catch (cancellation: CancellationException) {
