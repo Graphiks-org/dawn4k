@@ -115,6 +115,10 @@ class Dawn4kWebGpuToolkitExtension(
         return session.device as org.graphiks.dawn4k.DawnDevice
     }
 
+    /** The Dawn-extended features [session]'s device negotiated, unfiltered by the standard set. */
+    fun dawnFeatures(session: Session): Set<org.graphiks.dawn4k.DawnFeatureName> =
+        dawnDevice(session).dawnFeatures
+
     /** The session's primary queue as the dawn4k type it is. */
     fun dawnQueue(session: Session): org.graphiks.dawn4k.DawnQueue {
         instanceOf(session)
