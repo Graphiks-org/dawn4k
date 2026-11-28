@@ -3,7 +3,12 @@ package org.graphiks.dawn4k.webgpu.toolkit
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.sync.Mutex
+import org.graphiks.dawn4k.DawnAdapter
 import org.graphiks.dawn4k.DawnConfig
+import org.graphiks.dawn4k.DawnContext
+import org.graphiks.dawn4k.DawnDevice
+import org.graphiks.dawn4k.DawnFeatureName
+import org.graphiks.dawn4k.DawnQueue
 import org.graphiks.dawn4k.DawnTexture
 import org.graphiks.dawn4k.webgpu.toolkit.internal.Dawn4kToolkitInstance
 import org.graphiks.webgpu.GPUTextureFormat
@@ -55,7 +60,7 @@ class Dawn4kWebGpuToolkitExtension(
         // its context there and pumps from it: `EventLoop` is the progression that says the
         // extension drives its own loop, so the toolkit neither pumps nor hands a driver over.
         val owner = DawnExecutionOwner.dedicated("dawn4k-toolkit")
-        val context = owner.runBlocking { org.graphiks.dawn4k.DawnContext.create(dawnConfig) }
+        val context = owner.runBlocking { DawnContext.create(dawnConfig) }
         val instance = Dawn4kToolkitInstance(
             context = context,
             owner = owner,
@@ -101,28 +106,28 @@ class Dawn4kWebGpuToolkitExtension(
     } ?: error("the session was not opened through openDawnSession; the dawn accessors need an attached session")
 
     /** The dawn context [session]'s instance owns, for retaining additional native surfaces. */
-    fun dawnContext(session: Session): org.graphiks.dawn4k.DawnContext = instanceOf(session).dawnContext
+    fun dawnContext(session: Session): DawnContext = instanceOf(session).dawnContext
 
     /**
      * The adapter [session]'s device was requested from, or a failure before the request.
      */
-    fun dawnAdapter(session: Session): org.graphiks.dawn4k.DawnAdapter =
+    fun dawnAdapter(session: Session): DawnAdapter =
         checkNotNull(instanceOf(session).lastAdapter) { "the session has not requested an adapter yet" }
 
     /** The session's device as the dawn4k type it is. */
-    fun dawnDevice(session: Session): org.graphiks.dawn4k.DawnDevice {
+    fun dawnDevice(session: Session): DawnDevice {
         instanceOf(session)
-        return session.device as org.graphiks.dawn4k.DawnDevice
+        return session.device as DawnDevice
     }
 
     /** The Dawn-extended features [session]'s device negotiated, unfiltered by the standard set. */
-    fun dawnFeatures(session: Session): Set<org.graphiks.dawn4k.DawnFeatureName> =
+    fun dawnFeatures(session: Session): Set<DawnFeatureName> =
         dawnDevice(session).dawnFeatures
 
     /** The session's primary queue as the dawn4k type it is. */
-    fun dawnQueue(session: Session): org.graphiks.dawn4k.DawnQueue {
+    fun dawnQueue(session: Session): DawnQueue {
         instanceOf(session)
-        return session.queue as org.graphiks.dawn4k.DawnQueue
+        return session.queue as DawnQueue
     }
 
     /**
@@ -141,7 +146,7 @@ class Dawn4kWebGpuToolkitExtension(
         usage: GPUTextureUsage = GPUTextureUsage.RenderAttachment or GPUTextureUsage.CopySrc,
     ): DawnTexture {
         require(width > 0u && height > 0u) { "render texture dimensions must be positive" }
-        val device = session.device as org.graphiks.dawn4k.DawnDevice
+        val device = session.device as DawnDevice
         return device.createTexture(
             TextureDescriptor(
                 size = Extent3D(width, height),
