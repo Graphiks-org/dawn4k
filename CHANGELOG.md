@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `withDawnWindow`/`withDawnSurface` blocks now receive the canonical toolkit `Session`, admitted on the session's GPU owner; the dawn-typed handles come from per-session accessors on `Dawn4kWebGpuToolkitExtension` (`dawnContext`, `dawnAdapter`, `dawnDevice`, `dawnQueue`, `createRenderTexture`), bound at startup and detached at shutdown. Keep one startup style per extension: interleaving raw `openSession` startups with `openDawnSession` is not supported.
 - The toolkit contract artifacts (`toolkit-core`, `toolkit-surface`) are now `api` dependencies of the toolkit module: public signatures name `Session` and `SurfaceTarget`.
 
+### Fixed
+- Toggle chains no longer crash Dawn with two or more toggles per descriptor level: the native toggles field is `const char* const*` (a C array of 8-byte string pointers), but it was filled with 16-byte `WGPUStringView` structs, so Dawn read the first slot's `length` field as the second pointer and died in `strlen` (`ToggleNameToEnum`, SIGSEGV on adapter enumeration). The mapper now builds a pointer array over arena-allocated NUL-terminated strings (`allocateFrom` + `bufferOfAddresses`); `DawnTogglesGpuTest.multipleTogglesPerLevelReachTheDescriptors` covers two toggles at instance, adapter and device level.
+
 ### Added
 - `openDawnSession(extension, ...)` opens a session with the dawn binding that the accessors resolve, and `GlfwWindowHost.serve()` implements the toolkit-agnostic `WindowHost` contract on the process main thread: `open` returns a live window and the canonical `withWindow(extension, host, ...)` works on desktop.
 
