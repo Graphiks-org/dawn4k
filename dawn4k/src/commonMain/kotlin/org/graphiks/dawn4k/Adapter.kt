@@ -7,6 +7,7 @@ import org.graphiks.dawn4k.mapper.allocateAdapterInfoSnapshot
 import org.graphiks.dawn4k.mapper.allocateLimitsSnapshot
 import org.graphiks.dawn4k.mapper.applyDeviceDescriptor
 import org.graphiks.dawn4k.mapper.copyAdapterInfo
+import org.graphiks.dawn4k.mapper.copyDawnFeatures
 import org.graphiks.dawn4k.mapper.copySupportedFeatures
 import org.graphiks.dawn4k.mapper.readLimits
 import org.graphiks.dawn4k.native.WGPUAdapter
@@ -62,6 +63,25 @@ class DawnAdapter internal constructor(
             }
         }
 
+    /**
+     * The Dawn-extended feature vocabulary this adapter reports, unfiltered by the standard
+     * `GPUFeatureName` set. Backend and build specific: consumers must gate their use.
+     */
+    val dawnFeatures: Set<DawnFeatureName>
+        get() = run {
+            memoryScope { allocator ->
+                val supported = WGPUSupportedFeatures.allocate(allocator)
+                supported.featureCount = 0uL
+                supported.features = null
+                wgpuAdapterGetFeatures(handle, supported)
+                try {
+                    copyDawnFeatures(supported)
+                } finally {
+                    wgpuSupportedFeaturesFreeMembers(supported)
+                }
+            }
+        }
+
     override val limits: GPUSupportedLimits
         get() = run {
             memoryScope { allocator ->
@@ -92,9 +112,22 @@ class DawnAdapter internal constructor(
      */
     fun nativeHandle(): Long = handle.handler.rawValue
 
-    override suspend fun requestDevice(descriptor: GPUDeviceDescriptor?): Result<GPUDevice> = try {
+    override suspend fun requestDevice(descriptor: GPUDeviceDescriptor?): Result<GPUDevice> =
+        requestDevice(descriptor, emptyList())
+
+    /**
+     * Requests a device that also negotiates Dawn-extended features ([DawnFeatureName]): the
+     * native required-features array carries them next to the descriptor's standard names, and
+     * the request fails when the adapter cannot provide one.
+     */
+    suspend fun requestDevice(
+        descriptor: GPUDeviceDescriptor? = null,
+        dawnFeatures: List<DawnFeatureName> = emptyList(),
+        deviceToggles: List<String> = emptyList(),
+    ): Result<GPUDevice> = try {
+        val dawnFeatureCodes = dawnFeatures.map { it.code }
         val session = runtime.openSessionOnAdapter(handle) { native, allocator ->
-            native.applyDeviceDescriptor(descriptor, allocator)
+            native.applyDeviceDescriptor(descriptor, allocator, dawnFeatureCodes, deviceToggles)
         }
         Result.success(DawnDevice(session, descriptor, fallback))
     } catch (cancellation: CancellationException) {

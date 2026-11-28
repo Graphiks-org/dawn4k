@@ -10,6 +10,7 @@ import org.graphiks.dawn4k.internal.scopeError
 import org.graphiks.dawn4k.mapper.allocateAdapterInfoSnapshot
 import org.graphiks.dawn4k.mapper.allocateLimitsSnapshot
 import org.graphiks.dawn4k.mapper.copyAdapterInfo
+import org.graphiks.dawn4k.mapper.copyDawnFeatures
 import org.graphiks.dawn4k.mapper.copySupportedFeatures
 import org.graphiks.dawn4k.mapper.readLimits
 import org.graphiks.dawn4k.native.WGPUCallbackMode_AllowProcessEvents
@@ -116,6 +117,25 @@ class DawnDevice internal constructor(
                 try {
                     // Copy before the members are freed; the borrowed struct is untouched.
                     copySupportedFeatures(supported)
+                } finally {
+                    wgpuSupportedFeaturesFreeMembers(supported)
+                }
+            }
+        }
+
+    /**
+     * The Dawn-extended feature vocabulary this device negotiated, unfiltered by the standard
+     * `GPUFeatureName` set.
+     */
+    val dawnFeatures: Set<DawnFeatureName>
+        get() = run {
+            memoryScope { allocator ->
+                val supported = WGPUSupportedFeatures.allocate(allocator)
+                supported.featureCount = 0uL
+                supported.features = null
+                wgpuDeviceGetFeatures(session.handle, supported)
+                try {
+                    copyDawnFeatures(supported)
                 } finally {
                     wgpuSupportedFeaturesFreeMembers(supported)
                 }

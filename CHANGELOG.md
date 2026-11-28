@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `DawnFeatureName`: the typed vocabulary of the shipped Dawn build's `0x50000+` feature names. `DawnAdapter.dawnFeatures`/`DawnDevice.dawnFeatures` report them unfiltered by the standard set, and `DawnAdapter.requestDevice(descriptor, dawnFeatures, deviceToggles)` negotiates them at device creation — failing cleanly, with a naming error, on features the adapter cannot provide. The vocabulary test anchors each code against the generated `webgpu.h` constants.
+- `DawnToggles` and `DawnConfig.toggles`: Dawn toggle chains on the instance, adapter and device descriptors (`WGPUDawnTogglesDescriptor`), plus per-request `deviceToggles` on `DawnAdapter.requestDevice`. With `allow_unsafe_apis` the adapter now reports `DualSourceBlending`, `FramebufferFetch`, `DawnLoadResolveTexture`, `TransientAttachments`, `DawnAllowUndefinedLoadStoreOp` and `Unorm16TextureFormats` on Metal.
+- `Dawn4kWebGpuToolkitExtension.dawnFeatures(session)`: the session device's negotiated Dawn-extended features, next to the existing dawn accessors.
+
 ### Removed
 - The dawn4k-shaped compatibility surface of `dawn4k-webgpu-toolkit` is gone: `DawnToolkitInterop`, `DawnToolkitInteropJvm`, `ToolkitSessionView`, `ToolkitWindowView`, `ToolkitPresentationView` and `DawnSessionState` are deleted. The facade had no production callers and its window path was broken upstream. The canonical toolkit contract (`org.graphiks.webgpu:toolkit-*`) is the public API.
 
