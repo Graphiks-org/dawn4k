@@ -3,7 +3,9 @@ package org.graphiks.dawn4k.internal
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.selects.select
 import org.graphiks.dawn4k.DawnConfig
+import org.graphiks.dawn4k.mapper.allocateDawnTogglesOrNull
 import org.graphiks.dawn4k.mapper.allocateRequestAdapterOptions
+import org.graphiks.dawn4k.mapper.ToggleLevel
 import org.graphiks.dawn4k.mapper.initNull
 import org.graphiks.dawn4k.native.*
 import org.graphiks.dawn4k.DawnSurfaceReference
@@ -184,7 +186,7 @@ internal class DawnRuntime internal constructor(internal val config: DawnConfig)
             }
             memoryScope { allocator ->
                 val native = allocator.allocateRequestAdapterOptions(
-                    options, config.backend,
+                    options, config.backend, config.toggles,
                     retainedSurface?.first?.let { WGPUSurface(NativeAddress(it)) },
                 )
                 val info = WGPURequestAdapterCallbackInfo.allocate(allocator, WGPUCallbackMode_AllowProcessEvents, registration)
@@ -292,7 +294,7 @@ internal class DawnRuntime internal constructor(internal val config: DawnConfig)
 
     private fun createInstance(): WGPUInstance = memoryScope { allocator ->
         val descriptor = WGPUInstanceDescriptor.allocate(allocator)
-        descriptor.nextInChain = null
+        descriptor.nextInChain = allocator.allocateDawnTogglesOrNull(config.toggles, ToggleLevel.INSTANCE)?.chain
         descriptor.requiredFeatureCount = 0uL
         descriptor.requiredFeatures = null
         descriptor.requiredLimits = null

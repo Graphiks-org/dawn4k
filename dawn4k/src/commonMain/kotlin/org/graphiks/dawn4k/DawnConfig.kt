@@ -10,6 +10,8 @@ data class DawnConfig(
     val backend: DawnBackend? = null,
     /** Opt into Dawn's native synchronization for concurrent non-encoding calls. */
     val implicitDeviceSynchronization: Boolean = false,
+    /** Dawn toggles, chained into the instance/adapter/device descriptors. */
+    val toggles: DawnToggles = DawnToggles(),
 )
 
 /** The native backends Dawn can be asked for explicitly. */

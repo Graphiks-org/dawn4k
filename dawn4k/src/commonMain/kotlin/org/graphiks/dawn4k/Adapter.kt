@@ -123,10 +123,11 @@ class DawnAdapter internal constructor(
     suspend fun requestDevice(
         descriptor: GPUDeviceDescriptor? = null,
         dawnFeatures: List<DawnFeatureName> = emptyList(),
+        deviceToggles: List<String> = emptyList(),
     ): Result<GPUDevice> = try {
         val dawnFeatureCodes = dawnFeatures.map { it.code }
         val session = runtime.openSessionOnAdapter(handle) { native, allocator ->
-            native.applyDeviceDescriptor(descriptor, allocator, dawnFeatureCodes)
+            native.applyDeviceDescriptor(descriptor, allocator, dawnFeatureCodes, deviceToggles)
         }
         Result.success(DawnDevice(session, descriptor, fallback))
     } catch (cancellation: CancellationException) {

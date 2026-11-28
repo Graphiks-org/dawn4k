@@ -18,7 +18,7 @@ class CompatibleSurfaceOptionsTest {
         // This address is only round-tripped through an allocated descriptor;
         // no Dawn function is ever called with a synthetic surface.
         val surface = WGPUSurface(NativeAddress(42L))
-        val options = allocator.allocateRequestAdapterOptions(null, null, surface)
+        val options = allocator.allocateRequestAdapterOptions(null, null, compatibleSurface = surface)
         assertEquals(42L, options.compatibleSurface?.handler?.rawValue)
     }
 }
