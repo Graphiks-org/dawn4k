@@ -36,4 +36,32 @@ class DawnTogglesGpuTest {
             }
         }
     }
+
+    /**
+     * Regression guard for the toggles array layout: Dawn reads `const char* const*` — a C array
+     * of 8-byte pointers — so more than one toggle per descriptor level must reach it intact
+     * (the historical bug filled the field with 16-byte `WGPUStringView` structs and Dawn read
+     * the first slot's `length` as the second pointer, crashing in strlen).
+     */
+    @Test fun multipleTogglesPerLevelReachTheDescriptors() = runBlocking {
+        if (!gpuTestEnvironment("DawnTogglesGpuTest.multipleTogglesPerLevelReachTheDescriptors")) return@runBlocking
+        val config = DawnConfig(
+            toggles = DawnToggles(
+                instance = listOf("allow_unsafe_apis", "skip_validation"),
+                adapter = listOf("allow_unsafe_apis", "disable_robustness"),
+            ),
+        )
+        DawnContext.create(config).useWithProgress { context ->
+            val adapter = context.requestAdapter().getOrThrow() as DawnAdapter
+            adapter.use {
+                assertTrue(adapter.features.isNotEmpty(), "the adapter with 2 instance+adapter toggles is unusable")
+                val device = adapter.requestDevice(
+                    deviceToggles = listOf("disable_robustness", "skip_validation"),
+                ).getOrThrow() as DawnDevice
+                device.use {
+                    assertTrue(device.features.isNotEmpty(), "the device with 2 toggles is unusable")
+                }
+            }
+        }
+    }
 }

@@ -3,7 +3,6 @@ package org.graphiks.dawn4k.mapper
 import org.graphiks.dawn4k.DawnToggles
 import org.graphiks.dawn4k.native.WGPUDawnTogglesDescriptor
 import org.graphiks.dawn4k.native.WGPUSType_DawnTogglesDescriptor
-import org.graphiks.dawn4k.native.WGPUStringView
 import org.graphiks.kffi.MemoryAllocator
 
 /**
@@ -16,10 +15,11 @@ internal fun MemoryAllocator.allocateDawnTogglesDescriptor(names: List<String>):
     native.chain.next = null
     native.chain.sType = WGPUSType_DawnTogglesDescriptor
     native.enabledToggleCount = names.size.toULong()
+    // Dawn reads `const char* const*` (dawn/webgpu.h): a C array of 8-byte pointers to
+    // NUL-terminated strings — NOT an array of 16-byte `WGPUStringView` structs (Dawn would
+    // read the first slot's `length` field as the second pointer and crash in strlen).
     native.enabledToggles = if (names.isEmpty()) null
-    else WGPUStringView.allocateArray(this, names.size.toUInt()) { index, view ->
-        view.initFrom(names[index.toInt()], this)
-    }.handler
+    else bufferOfAddresses(names.map { allocateFrom(it).handler }).handler
     native.disabledToggleCount = 0uL
     native.disabledToggles = null
     return native
