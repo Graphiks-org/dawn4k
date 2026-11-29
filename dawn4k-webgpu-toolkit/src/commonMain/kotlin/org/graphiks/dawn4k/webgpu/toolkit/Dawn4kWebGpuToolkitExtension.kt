@@ -27,11 +27,13 @@ import org.graphiks.webgpu.toolkit.WebGpuToolkitExtension
  * The extension fronts dawn4k's own Dawn context, so every toolkit session owns one context,
  * its adapters and its device.
  *
- * The progression is [Progression.Manual], and the instance drives its own pump on a dedicated
- * thread: a dawn4k context processes its events on the thread that created it, so the toolkit's
- * `Pumped` loop, which would pump from whatever coroutine it runs on, cannot be used. The
- * instance owns that thread and pumps from it, which is what dawn4k's own `Managed` execution
- * does, and what a caller of a surface session expects: frames advance on their own.
+ * The progression follows the extension's [execution] mode. `Managed` (the default) creates
+ * the Dawn context on a dedicated pinned thread — or on a caller-borrowed owner — and drives
+ * its events there: a dawn4k context processes its events on the thread that created it, so
+ * the toolkit's `Pumped` loop, which would pump from whatever coroutine it runs on, cannot be
+ * used. `Manual` creates the context on a caller-provided pinned owner instead and arms
+ * [Session.manualProgress]: the caller then drives `processEvents` from exactly one driver on
+ * that same owner, which is what an embedded renderer driving frames from its own loop needs.
  */
 class Dawn4kWebGpuToolkitExtension(
     /**
@@ -39,6 +41,12 @@ class Dawn4kWebGpuToolkitExtension(
      * platform backend; a test or an application chooses another one here.
      */
     private val dawnConfig: DawnConfig = DawnConfig(),
+    /**
+     * Event progression of the sessions this extension opens; see [DawnExecutionMode].
+     * The default (`Managed`) keeps the historical behavior: a dedicated owner thread with
+     * the extension driving its own pump.
+     */
+    private val execution: DawnExecutionMode = DawnExecutionMode.Managed(),
 ) : WebGpuToolkitExtension {
 
     override val id: String = "dawn4k"
@@ -54,22 +62,40 @@ class Dawn4kWebGpuToolkitExtension(
     private val opened = SynchronizedObject()
     private var lastOpened: Dawn4kToolkitInstance? = null
 
-    override fun open(config: SessionConfig): ToolkitInstance {
-        // A dawn4k context advances only when its events are processed, and it must be driven
-        // from the thread that created it. The instance therefore owns a pinned thread, creates
-        // its context there and pumps from it: `EventLoop` is the progression that says the
-        // extension drives its own loop, so the toolkit neither pumps nor hands a driver over.
-        val owner = DawnExecutionOwner.dedicated("dawn4k-toolkit")
-        val context = owner.runBlocking { DawnContext.create(dawnConfig) }
-        val instance = Dawn4kToolkitInstance(
-            context = context,
-            owner = owner,
-            progression = Progression.EventLoop,
-            sessionConfig = config,
-        )
-        instance.startPump()
-        synchronized(opened) { lastOpened = instance }
-        return instance
+    override fun open(config: SessionConfig): ToolkitInstance = when (val execution = execution) {
+        is DawnExecutionMode.Managed -> {
+            // A dawn4k context advances only when its events are processed, and it must be
+            // driven from the thread that created it. The instance therefore owns a pinned
+            // thread — dedicated, or borrowed from the caller — creates its context there and
+            // pumps from it: `EventLoop` is the progression that says the extension drives its
+            // own loop, so the toolkit neither pumps nor hands a driver over.
+            val owner = execution.owner ?: DawnExecutionOwner.dedicated("dawn4k-toolkit")
+            val context = owner.runBlocking { DawnContext.create(dawnConfig) }
+            Dawn4kToolkitInstance(
+                context = context,
+                owner = owner,
+                progression = Progression.EventLoop,
+                sessionConfig = config,
+            ).also {
+                it.startPump()
+                synchronized(opened) { lastOpened = it }
+            }
+        }
+        is DawnExecutionMode.Manual -> {
+            // `Manual` creates the context on the caller-provided pinned owner — the same
+            // thread the caller drives progression from — and does not pump: the toolkit arms
+            // session.manualProgress after startup, and the caller drives processEvents from
+            // exactly one driver on that owner.
+            val context = execution.owner.runBlocking { DawnContext.create(dawnConfig) }
+            Dawn4kToolkitInstance(
+                context = context,
+                owner = execution.owner,
+                progression = Progression.Manual,
+                sessionConfig = config,
+            ).also {
+                synchronized(opened) { lastOpened = it }
+            }
+        }
     }
 
     /**

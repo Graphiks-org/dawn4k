@@ -62,7 +62,7 @@ suspend fun openDawnSurface(
     target: DawnSurfaceTarget,
     sessionOptions: DawnSessionOptions = DawnSessionOptions(),
     presentationOptions: DawnPresentationOptions = DawnPresentationOptions(),
-    extension: Dawn4kWebGpuToolkitExtension = Dawn4kWebGpuToolkitExtension(),
+    extension: Dawn4kWebGpuToolkitExtension = Dawn4kWebGpuToolkitExtension(execution = sessionOptions.execution),
 ): DawnPresentedSession = openDawnSurface(target, sessionOptions, presentationOptions, SurfaceFactory.Native, extension)
 
 internal suspend fun openDawnSurface(
