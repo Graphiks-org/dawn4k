@@ -117,8 +117,14 @@ internal class Dawn4kToolkitInstance(
     }
     
     override fun pumpEvents() {
-        // Delegate to DawnContext.processEvents()
-        context.processEvents()
+        // Delegate to DawnContext.processEvents(), which is thread-affine to the context-
+        // creating thread: toolkit-core drives bootstrap pumping (Manual progression) from
+        // wherever the session startup runs, so marshal back to the owner.
+        if (owner.isOnOwnerThread()) {
+            context.processEvents()
+        } else {
+            owner.runBlocking { context.processEvents() }
+        }
     }
 
     /**
