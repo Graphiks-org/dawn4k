@@ -33,7 +33,7 @@ class ManualProgressionGpuTest {
     }
 
     @Test
-    fun `manual session opens, runs gpu work and releases completely`() = runBlocking {
+    fun `manual session opens then runs gpu work and releases completely`() = runBlocking {
         val owner = DawnExecutionOwner.borrow(ownerDispatcher)
         val extension = Dawn4kWebGpuToolkitExtension(
             dawnConfig = DawnConfig(implicitDeviceSynchronization = true),
