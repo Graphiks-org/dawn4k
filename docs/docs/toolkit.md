@@ -164,9 +164,13 @@ while the per-session options — timeouts, device descriptor and `adapterOption
 
 The full target protocol — generations, retention, acquisition suspension and
 retirement — is listed in the lifecycle section. Native UI calls stay on the
-supplied UI owner; GPU encoding stays in `session.run`. `session.executionOwner` is
-borrowed and intended for advanced platform integrations with their own
-admission protocol.
+supplied UI owner; GPU encoding stays in `session.run`. A session kept alive
+through `openDawnSurface` (or `openDawnWindow`) rather than a scoped block runs
+no admission of its own: every call that touches its device, queue or surface
+belongs on `session.executionOwner`, the thread the toolkit pumps and encodes on.
+Issued from another thread, such a call races Dawn's own work — on Metal it
+aborts the process. `session.executionOwner` is otherwise borrowed, for advanced
+platform integrations with their own admission protocol.
 
 ## Android, iOS and tvOS
 

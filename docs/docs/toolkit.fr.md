@@ -170,9 +170,14 @@ descripteur de périphérique et `adapterOptions` — s’appliquent dans tous l
 
 Le protocole complet d’une cible — générations, rétention, suspension
 d’acquisition et libération — figure dans la section Cycle de vie. Les appels UI
-restent sur leur propriétaire UI ; l’encodage GPU reste dans `session.run`.
-`session.executionOwner` est emprunté et réservé aux intégrations avancées qui
-disposent de leur propre protocole d’admission.
+restent sur leur propriétaire UI ; l’encodage GPU reste dans `session.run`. Une
+session gardée vivante par `openDawnSurface` (ou `openDawnWindow`) plutôt que par
+un bloc à portée définie n’admet rien par elle-même : tout appel qui touche son
+périphérique, sa queue ou sa surface doit tourner sur `session.executionOwner`, le
+thread où le toolkit pompe et encode. Lancé depuis un autre thread, un tel appel
+concurrence le travail propre de Dawn — sur Metal, il aborte le processus.
+`session.executionOwner` reste par ailleurs emprunté, pour les intégrations avancées
+qui disposent de leur propre protocole d’admission.
 
 ## Android, iOS et tvOS
 
