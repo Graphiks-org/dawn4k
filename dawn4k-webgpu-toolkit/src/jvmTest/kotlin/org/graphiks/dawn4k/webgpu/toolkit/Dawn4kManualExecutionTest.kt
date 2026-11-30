@@ -2,13 +2,13 @@ package org.graphiks.dawn4k.webgpu.toolkit
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.newSingleThreadContext
+import kotlinx.coroutines.runBlocking
 import org.graphiks.webgpu.toolkit.Progression
 import org.graphiks.webgpu.toolkit.SessionConfig
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /**
  * The execution modes of [Dawn4kWebGpuToolkitExtension]: `Managed` (the default) owns a pinned
@@ -72,7 +72,32 @@ class Dawn4kManualExecutionTest {
         val instance = extension.open(SessionConfig())
         instance.close()
         instance.close()
-        // the borrowed dispatcher outlives the instance: the owner close is a no-op for kool
-        assertTrue(ownerDispatcher.toString().isNotEmpty())
+        // the borrowed owner is the caller's: two closes leave it open, and its dispatcher
+        // still runs work on the pinned thread
+        runBlocking(ownerDispatcher) { owner.checkThread() }
+    }
+
+    @Test
+    fun aBorrowedOwnerOpensASecondInstanceAfterTheFirstClosed() {
+        // A failed startup, a retry or a reopened window all open a new instance on the same
+        // borrowed owner: closing an instance must not retire the caller's owner with it.
+        val extension = Dawn4kWebGpuToolkitExtension(execution = DawnExecutionMode.Manual(owner))
+        extension.open(SessionConfig()).use { it.pumpEvents() }
+        val second = extension.open(SessionConfig())
+        try {
+            assertEquals(Progression.Manual, second.progression)
+            assertSame(ownerDispatcher, second.executionOwner)
+            second.pumpEvents()
+        } finally {
+            second.close()
+        }
+        // and a third time, the way a consumer reopens after a clean shutdown
+        extension.open(SessionConfig()).use { it.pumpEvents() }
+    }
+
+    @Test
+    fun aBorrowedManagedOwnerAlsoSurvivesItsInstances() {
+        val extension = Dawn4kWebGpuToolkitExtension(execution = DawnExecutionMode.Managed(owner))
+        repeat(3) { extension.open(SessionConfig()).use { it.pumpEvents() } }
     }
 }

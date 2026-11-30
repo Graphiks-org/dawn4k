@@ -202,17 +202,19 @@ internal class Dawn4kToolkitInstance(
             if (owner.isOnOwnerThread()) {
                 closeOnOwner()
             } else {
-                // The owner is released by close() below, never by the marshalled block:
-                // runBlocking re-checks the thread pin after the block returns, and a block
-                // that closes the owner itself races that trailing check on loaded runners
-                // ("execution owner is closed").
+                // A dedicated owner is released by close() below, never by the marshalled
+                // block: runBlocking re-checks the thread pin after the block returns, and a
+                // block that closes the owner itself races that trailing check on loaded
+                // runners ("execution owner is closed").
                 owner.runBlocking { closeOnOwner() }
             }
         } finally {
-            // The owner thread is released last, and even when the teardown above failed.
-            // On Kotlin/Native the worker's close() waits for its queued coroutines, which
-            // would deadlock here — this very thread may be the owner. Terminate from another.
-            CoroutineScope(Dispatchers.Default).launch { owner.close() }
+            // A dedicated owner thread is released last, and even when the teardown above
+            // failed. On Kotlin/Native the worker's close() waits for its queued coroutines,
+            // which would deadlock here — this very thread may be the owner. Terminate from
+            // another. A borrowed owner is the caller's: it stays open for the next instance
+            // opened on it (a retried startup, a reopened window).
+            if (owner.isDedicated) CoroutineScope(Dispatchers.Default).launch { owner.close() }
         }
     }
 

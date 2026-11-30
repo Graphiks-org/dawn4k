@@ -13,6 +13,12 @@ class DawnExecutionOwner private constructor(
     private val closed = atomic(false)
     private val progressing = atomic(false)
 
+    /**
+     * Whether this owner owns its thread: a dedicated owner releases it on [close], while a
+     * borrowed one only pins the caller's dispatcher and stays the caller's to close.
+     */
+    internal val isDedicated: Boolean get() = resource != null
+
     companion object {
         @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
         fun dedicated(name: String = "dawn4k-toolkit"): DawnExecutionOwner {
@@ -66,7 +72,14 @@ class DawnExecutionOwner private constructor(
         try { coroutineScope(block) } finally { checkThread() }
     }
 
-    /** Stop all users first. A borrowed dispatcher is never closed. */
+    /**
+     * Retires this owner for good: a later [run], [runBlocking] or [checkThread] fails fast
+     * with `execution owner is closed`. The toolkit calls it only for a dedicated owner,
+     * together with its instance; a borrowed dispatcher is never closed by the toolkit, and
+     * the owner stays usable for the next instance opened on it — a retried startup, a
+     * reopened window. Closing a borrowed owner is the caller's decision, and fences it the
+     * same way.
+     */
     override fun close() {
         if (closed.compareAndSet(false, true)) resource?.close()
     }
