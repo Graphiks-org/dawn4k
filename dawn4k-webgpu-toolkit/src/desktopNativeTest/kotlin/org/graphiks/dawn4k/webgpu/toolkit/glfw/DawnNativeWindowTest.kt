@@ -16,6 +16,19 @@ class DawnNativeWindowTest {
         val activation = getenv("DAWN_DESKTOP_TESTS")?.toKString()
         println("Native GLFW acceptance flag in executable: $activation")
         if (activation != "1") return
+        try {
+            nativeWindowLifecycle()
+        } catch (failure: Throwable) {
+            // The native test reporter names a failed check without its message, and this
+            // suite failed once on a loaded CI runner as a bare IllegalStateException: print
+            // the failure here so the next one can be read.
+            println("NATIVE_WINDOW_FAILURE ${failure::class.simpleName}: ${failure.message}")
+            failure.printStackTrace()
+            throw failure
+        }
+    }
+
+    private fun nativeWindowLifecycle() {
         val backendName = getenv("DAWN_TEST_BACKEND")?.toKString()
             ?: if (kotlin.native.Platform.osFamily == kotlin.native.OsFamily.MACOSX) "Metal" else "Vulkan"
         val options = DawnSessionOptions(config = DawnConfig(DawnBackend.valueOf(backendName)))
