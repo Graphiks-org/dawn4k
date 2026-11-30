@@ -56,13 +56,17 @@ class DawnPresentedSession internal constructor(
  * acquisition back and retires what was retained, bounded by
  * [DawnSessionOptions.shutdownTimeout].
  *
+ * Without [extension], the session opens on the one [sessionOptions] describe: its Dawn
+ * context configuration, its event progression and its pump interval. With one, the
+ * extension is the context the session runs on and its own configuration applies.
+ *
  * The returned session stays live; the caller must reach [DawnPresentedSession.shutdown].
  */
 suspend fun openDawnSurface(
     target: DawnSurfaceTarget,
     sessionOptions: DawnSessionOptions = DawnSessionOptions(),
     presentationOptions: DawnPresentationOptions = DawnPresentationOptions(),
-    extension: Dawn4kWebGpuToolkitExtension = Dawn4kWebGpuToolkitExtension(execution = sessionOptions.execution),
+    extension: Dawn4kWebGpuToolkitExtension = sessionOptions.defaultExtension(),
 ): DawnPresentedSession = openDawnSurface(target, sessionOptions, presentationOptions, SurfaceFactory.Native, extension)
 
 internal suspend fun openDawnSurface(
@@ -113,7 +117,7 @@ internal suspend fun openDawnSurface(
     )
     // `initialize` runs inside `openDawnSession`, before the returned session exists; the
     // binding needs the session, so it completes right after startup returns.
-    val session = openDawnSession(extension, config, initialization = initialization)
+    val session = openDawnSession(extension, config, initialization = initialization, adapterOptions = sessionOptions.adapterOptions)
     try {
         val attached = checkNotNull(binding) { "startup prepared no surface binding" }
         attached.bind(extension, session)
@@ -146,13 +150,14 @@ internal suspend fun openDawnSurface(
 /**
  * The scoped form of [openDawnSurface]: every exit stops manual progress first
  * and then shuts down, so neither the presentation nor the session outlives
- * [block].
+ * [block]. Without [extension], the session runs on the one [sessionOptions] describe,
+ * exactly like [openDawnSurface].
  */
 suspend fun <T> withDawnSurface(
     target: DawnSurfaceTarget,
     sessionOptions: DawnSessionOptions = DawnSessionOptions(),
     presentationOptions: DawnPresentationOptions = DawnPresentationOptions(),
-    extension: Dawn4kWebGpuToolkitExtension = Dawn4kWebGpuToolkitExtension(),
+    extension: Dawn4kWebGpuToolkitExtension = sessionOptions.defaultExtension(),
     block: suspend CoroutineScope.(Session, DawnPresentation) -> T,
 ): T {
     val presented = openDawnSurface(target, sessionOptions, presentationOptions, extension)

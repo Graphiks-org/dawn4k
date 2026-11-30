@@ -125,12 +125,18 @@ internal class NativeWindowLease(
     }
 }
 
+/**
+ * Opens a GLFW window on [mainThread] presenting through a dawn4k session. Without
+ * [extension], the session runs on the one [sessionOptions] describe — its Dawn context
+ * configuration, its event progression and its pump interval — exactly like
+ * [openDawnSurface]; with one, the extension is the context the session runs on.
+ */
 suspend fun openDawnWindow(
     windowOptions: DawnWindowOptions = DawnWindowOptions(),
     sessionOptions: DawnSessionOptions = DawnSessionOptions(),
     presentationOptions: DawnPresentationOptions = DawnPresentationOptions(),
     mainThread: DawnMainThreadLoop,
-    extension: Dawn4kWebGpuToolkitExtension = Dawn4kWebGpuToolkitExtension(),
+    extension: Dawn4kWebGpuToolkitExtension = sessionOptions.defaultExtension(),
 ): DawnWindow = openDawnWindow(windowOptions, sessionOptions, presentationOptions, mainThread) { target, sessionOptions, presentationOptions ->
     openDawnSurface(target, sessionOptions, presentationOptions, extension)
 }
@@ -184,11 +190,16 @@ internal suspend fun openDawnWindow(
     }
 }
 
+/**
+ * The scoped form of [openDawnWindow]: every exit stops manual progress first and then
+ * shuts the window and its session down, so neither outlives [block]. Without [extension],
+ * the session runs on the one [sessionOptions] describe, exactly like [openDawnWindow].
+ */
 suspend fun <T> withDawnWindow(
     windowOptions: DawnWindowOptions = DawnWindowOptions(),
     sessionOptions: DawnSessionOptions = DawnSessionOptions(),
     presentationOptions: DawnPresentationOptions = DawnPresentationOptions(),
-    extension: Dawn4kWebGpuToolkitExtension = Dawn4kWebGpuToolkitExtension(),
+    extension: Dawn4kWebGpuToolkitExtension = sessionOptions.defaultExtension(),
     block: suspend CoroutineScope.(Session, DawnWindow, DawnPresentation) -> T,
 ): T = DawnMainThreadLoop.run { main ->
     val window = openDawnWindow(windowOptions, sessionOptions, presentationOptions, main, extension)

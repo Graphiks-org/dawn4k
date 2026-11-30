@@ -1,7 +1,8 @@
 package org.graphiks.dawn4k.webgpu.toolkit.internal
 
-import kotlin.time.TimeSource
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -18,6 +19,7 @@ import kotlinx.coroutines.yield
 import org.graphiks.dawn4k.DawnAdapter
 import org.graphiks.dawn4k.DawnContext
 import org.graphiks.dawn4k.DawnDevice
+import org.graphiks.dawn4k.webgpu.toolkit.DEFAULT_PROGRESS_INTERVAL
 import org.graphiks.dawn4k.webgpu.toolkit.DawnExecutionOwner
 import org.graphiks.dawn4k.webgpu.toolkit.target.Dawn4kTargetLease
 import org.graphiks.webgpu.GPUAdapter
@@ -51,9 +53,25 @@ internal class Dawn4kToolkitInstance(
      * presentation the way the session asked for.
      */
     private val sessionConfig: SessionConfig = SessionConfig(),
+    /**
+     * Pause between two iterations of the pump that drives [context] on [owner].
+     */
+    private val progressInterval: Duration = DEFAULT_PROGRESS_INTERVAL,
 ) : ToolkitInstance {
     /** The pinned thread that created [context]; every native call comes back to it. */
     internal val dawnOwner: DawnExecutionOwner get() = owner
+
+    /**
+     * The WebGPU adapter options the session was opened with, ahead of the toolkit's
+     * [AdapterHints]: the hints describe a power preference and the fallback flag but cannot
+     * choose a feature level, which the WebGPU options name. `null` leaves the choice to
+     * the hints.
+     *
+     * Handed over by `openDawnSession` during the startup's preparation, on the caller's
+     * thread, and read by the adapter request on the owner: the atomic makes that hand-off
+     * explicit.
+     */
+    private val sessionAdapterOptions = atomic<GPURequestAdapterOptions?>(null)
 
     /**
      * The dispatcher of the thread this backend is bound to, which the toolkit runs every
@@ -82,10 +100,8 @@ internal class Dawn4kToolkitInstance(
     private val adaptersLock = SynchronizedObject()
     private val adapters = mutableListOf<DawnAdapter>()
 
-    override suspend fun requestAdapter(hints: AdapterHints): Result<GPUAdapter> {
-        val options = hints.toRequestAdapterOptions()
-        return requestAdapterProgressing(options)
-    }
+    override suspend fun requestAdapter(hints: AdapterHints): Result<GPUAdapter> =
+        requestAdapterProgressing(adapterRequestOptions(hints))
     
     override suspend fun requestAdapter(
         forTarget: TargetLease,
@@ -95,7 +111,16 @@ internal class Dawn4kToolkitInstance(
         // adapter would be bound to a surface this context cannot present to. The surface handle
         // opens its own presentation on the retained target instead, and the adapter is chosen
         // for the device that presentation will use.
-        return requestAdapterProgressing(hints.toRequestAdapterOptions())
+        return requestAdapterProgressing(adapterRequestOptions(hints))
+    }
+
+    /** The options the session's adapter is requested with: its own, else the ones its hints describe. */
+    internal fun adapterRequestOptions(hints: AdapterHints): GPURequestAdapterOptions? =
+        sessionAdapterOptions.value ?: hints.toRequestAdapterOptions()
+
+    /** Hands the session's adapter options over, before its adapter request; see [sessionAdapterOptions]. */
+    internal fun adoptAdapterOptions(options: GPURequestAdapterOptions) {
+        sessionAdapterOptions.value = options
     }
 
     override fun createSurface(adapter: GPUAdapter, lease: TargetLease): ToolkitSurfaceHandle {
@@ -161,12 +186,11 @@ internal class Dawn4kToolkitInstance(
     internal fun startPump() {
         if (pumpJob != null) return
         pumpJob = pumpScope.launch(owner.dispatcher) {
-            var dbg = 0
             while (isActive) {
                 runCatching { context.processEvents() }
                 // Yield to whatever else the owner thread has queued — a marshalled request,
                 // for instance — before pumping again: a tight loop here would starve it.
-                delay(PUMP_INTERVAL_MILLIS)
+                delay(progressInterval)
             }
         }
     }
@@ -178,9 +202,6 @@ internal class Dawn4kToolkitInstance(
     }
 
     private companion object {
-        /** Pause between two pump iterations: long enough for queued work to run, short enough for a frame. */
-        private const val PUMP_INTERVAL_MILLIS = 1L
-
         /** How long close drains pending native work before giving up. */
         private val CLOSE_DRAIN_BUDGET = 2.seconds
     }

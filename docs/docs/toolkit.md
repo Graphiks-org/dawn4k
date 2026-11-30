@@ -155,7 +155,12 @@ supported preferred entry wins. The toolkit translates it into its own
 `PresentationPolicy`, negotiates once, and pins the result, so
 `presentation.configuration` reports the format, alpha mode and present mode the
 swap chain is actually configured with. The device descriptor and timeouts of
-`sessionOptions` reach the presentation's own device as well.
+`sessionOptions` reach the presentation's own device as well. Without an
+`extension` argument, the session opens on the extension its `sessionOptions`
+describe: `config`, `execution` and `progressInterval` build it. With one, that
+extension is the context the session runs on and its own configuration applies,
+while the per-session options — timeouts, device descriptor and `adapterOptions`
+— still apply to every session.
 
 The full target protocol — generations, retention, acquisition suspension and
 retirement — is listed in the lifecycle section. Native UI calls stay on the
@@ -226,7 +231,9 @@ native handles only inside it:
 Managed execution owns one OS-thread-pinned dispatcher and event progression.
 A caller-owned pinned dispatcher can be borrowed with `DawnExecutionOwner.borrow`.
 `limitedParallelism(1)` alone does not pin an OS thread. Borrowed owners remain
-caller-owned and must outlive native cleanup.
+caller-owned and must outlive native cleanup. Shutting a session down never
+retires a borrowed owner: a retried startup or a reopened window opens its next
+session on the same owner, which only its own `close()` retires.
 
 For manual progression, supply `DawnExecutionMode.Manual(owner)`. Bootstrap pumps
 until ownership transfers to `session.manualProgress`. Call `processEvents()` only
