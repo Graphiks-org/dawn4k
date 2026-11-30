@@ -19,8 +19,9 @@ internal suspend fun runParticleDemo(host: SurfaceHost, controls: ParticleContro
     val lease = DesktopSurfaceLease(1, host)
     var failure: Throwable? = null
     try {
-        val extension = Dawn4kWebGpuToolkitExtension()
-        withDawnSurface(lease.target, DawnSessionOptions(config = DawnConfig(host.backend)), demoPresentationOptions(), extension) { session, presentation ->
+        // An explicit extension is the context the session runs on: the backend is configured there.
+        val extension = Dawn4kWebGpuToolkitExtension(dawnConfig = DawnConfig(host.backend))
+        withDawnSurface(lease.target, DawnSessionOptions(), demoPresentationOptions(), extension) { session, presentation ->
             val info = extension.dawnAdapter(session).info
             println("[demo] adapter: ${info.vendor} / ${info.device} (${info.description}, architecture=${info.architecture})")
             controls.initialize(maxParticleCount(session.device.limits))
@@ -225,8 +226,8 @@ private suspend fun openPresentedSession(
         if (lease == null || !lease.valid) return@withSurface
         lease.pixelExtent()
         try {
-            val extension = Dawn4kWebGpuToolkitExtension()
-            val opened = openDawnSurface(lease.target, DawnSessionOptions(config = DawnConfig(lease.backend)), demoPresentationOptions(), extension)
+            val extension = Dawn4kWebGpuToolkitExtension(dawnConfig = DawnConfig(lease.backend))
+            val opened = openDawnSurface(lease.target, DawnSessionOptions(), demoPresentationOptions(), extension)
             controller.sessionOpened(opened.session)
             onOpened(OpenedPresentation(opened, extension, lease.backend, lease.generation))
         } catch (caught: Throwable) {
