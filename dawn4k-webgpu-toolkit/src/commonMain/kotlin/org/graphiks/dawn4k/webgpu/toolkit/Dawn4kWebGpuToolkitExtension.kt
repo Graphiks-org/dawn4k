@@ -20,6 +20,7 @@ import org.graphiks.webgpu.toolkit.Session
 import org.graphiks.webgpu.toolkit.SessionConfig
 import org.graphiks.webgpu.toolkit.ToolkitInstance
 import org.graphiks.webgpu.toolkit.WebGpuToolkitExtension
+import kotlin.time.Duration
 
 /**
  * Dawn4k implementation of the [WebGpuToolkitExtension] SPI.
@@ -34,20 +35,33 @@ import org.graphiks.webgpu.toolkit.WebGpuToolkitExtension
  * used. `Manual` creates the context on a caller-provided pinned owner instead and arms
  * [Session.manualProgress]: the caller then drives `processEvents` from exactly one driver on
  * that same owner, which is what an embedded renderer driving frames from its own loop needs.
+ *
+ * A session opened without an extension runs on the one [DawnSessionOptions] describe; one
+ * opened with this extension runs on the configuration given here.
  */
 class Dawn4kWebGpuToolkitExtension(
     /**
      * Backend configuration of the Dawn context each session opens. The default picks the
      * platform backend; a test or an application chooses another one here.
      */
-    private val dawnConfig: DawnConfig = DawnConfig(),
+    internal val dawnConfig: DawnConfig = DawnConfig(),
     /**
      * Event progression of the sessions this extension opens; see [DawnExecutionMode].
      * The default (`Managed`) keeps the historical behavior: a dedicated owner thread with
      * the extension driving its own pump.
      */
-    private val execution: DawnExecutionMode = DawnExecutionMode.Managed(),
+    internal val execution: DawnExecutionMode = DawnExecutionMode.Managed(),
+    /**
+     * Pause between two iterations of the pump that drives a session's Dawn events. The
+     * default keeps the owner responsive to a request between two frames; a longer pause
+     * wakes the owner thread less often, at the cost of slower event settlement.
+     */
+    internal val progressInterval: Duration = DEFAULT_PROGRESS_INTERVAL,
 ) : WebGpuToolkitExtension {
+
+    init {
+        require(progressInterval.isFinite() && progressInterval > Duration.ZERO) { "progressInterval must be positive and finite" }
+    }
 
     override val id: String = "dawn4k"
 
@@ -76,6 +90,7 @@ class Dawn4kWebGpuToolkitExtension(
                 owner = owner,
                 progression = Progression.EventLoop,
                 sessionConfig = config,
+                progressInterval = progressInterval,
             ).also {
                 it.startPump()
                 synchronized(opened) { lastOpened = it }
@@ -94,6 +109,7 @@ class Dawn4kWebGpuToolkitExtension(
                 owner = execution.owner,
                 progression = Progression.Manual,
                 sessionConfig = config,
+                progressInterval = progressInterval,
             ).also {
                 it.startPump()
                 synchronized(opened) { lastOpened = it }

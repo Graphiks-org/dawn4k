@@ -161,13 +161,23 @@ traduit dans sa propre `PresentationPolicy`, négocie une fois et fige le
 résultat, si bien que `presentation.configuration` rapporte le format, le mode
 alpha et le mode de présentation avec lesquels la swap chain est réellement
 configurée. Le descripteur de périphérique et les délais de `sessionOptions`
-atteignent aussi le périphérique propre à la présentation.
+atteignent aussi le périphérique propre à la présentation. Sans argument
+`extension`, la session s’ouvre sur l’extension que décrivent ses
+`sessionOptions` : `config`, `execution` et `progressInterval` la construisent.
+Avec une extension, c’est elle le contexte de la session et sa propre
+configuration s’applique ; les options propres à la session — délais,
+descripteur de périphérique et `adapterOptions` — s’appliquent dans tous les cas.
 
 Le protocole complet d’une cible — générations, rétention, suspension
 d’acquisition et libération — figure dans la section Cycle de vie. Les appels UI
-restent sur leur propriétaire UI ; l’encodage GPU reste dans `session.run`.
-`session.executionOwner` est emprunté et réservé aux intégrations avancées qui
-disposent de leur propre protocole d’admission.
+restent sur leur propriétaire UI ; l’encodage GPU reste dans `session.run`. Une
+session gardée vivante par `openDawnSurface` (ou `openDawnWindow`) plutôt que par
+un bloc à portée définie n’admet rien par elle-même : tout appel qui touche son
+périphérique, sa queue ou sa surface doit tourner sur `session.executionOwner`, le
+thread où le toolkit pompe et encode. Lancé depuis un autre thread, un tel appel
+concurrence le travail propre de Dawn — sur Metal, il aborte le processus.
+`session.executionOwner` reste par ailleurs emprunté, pour les intégrations avancées
+qui disposent de leur propre protocole d’admission.
 
 ## Android, iOS et tvOS
 
@@ -233,6 +243,9 @@ Le mode géré possède un dispatcher fixé à un thread du système et sa progr
 d’événements. Un dispatcher externe fixé à un thread peut être emprunté avec
 `DawnExecutionOwner.borrow`. `limitedParallelism(1)` ne fixe pas un thread du
 système. Le propriétaire emprunté doit rester actif jusqu’à la fin du nettoyage.
+L’arrêt d’une session ne retire jamais un propriétaire emprunté : un démarrage
+réessayé ou une fenêtre rouverte ouvre sa session suivante sur le même
+propriétaire, que seul son propre `close()` retire.
 
 Pour une progression manuelle, fournir `DawnExecutionMode.Manual(owner)`.
 Le bootstrap progresse jusqu’au transfert vers `session.manualProgress`. Appeler

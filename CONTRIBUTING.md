@@ -97,6 +97,13 @@ Before submitting a PR, make sure:
 ./gradlew :docs:embedDokkaIntoMkDocs
 ```
 
+### Platform-specific suites
+
+The toolkit platform qualification collects the `jvmTest` reports on every desktop runner and rejects any suite that reports a failure or a skipped test (`scripts/verify-toolkit-coverage.py`). Two conventions follow from that:
+
+- A JVM suite that needs one platform — a Metal layer, an X11 or Wayland display, a Win32 window — returns at once on the other hosts instead of failing an assumption, as `MetalSurfaceTest` does.
+- A suite gated on `DAWN_DESKTOP_TESTS` or `DAWN_WAYLAND_TESTS` may use an assumption where the gate is closed; the qualification job opens the gate, and the suite then has to run, not skip.
+
 ### Conventional Commits
 
 This project uses [Conventional Commits](https://www.conventionalcommits.org/).

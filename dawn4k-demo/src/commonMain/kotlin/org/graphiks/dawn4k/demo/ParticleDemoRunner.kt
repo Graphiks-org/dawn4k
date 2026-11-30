@@ -19,8 +19,9 @@ internal suspend fun runParticleDemo(host: SurfaceHost, controls: ParticleContro
     val lease = DesktopSurfaceLease(1, host)
     var failure: Throwable? = null
     try {
-        val extension = Dawn4kWebGpuToolkitExtension()
-        withDawnSurface(lease.target, DawnSessionOptions(config = DawnConfig(host.backend)), demoPresentationOptions(), extension) { session, presentation ->
+        // An explicit extension is the context the session runs on: the backend is configured there.
+        val extension = Dawn4kWebGpuToolkitExtension(dawnConfig = DawnConfig(host.backend))
+        withDawnSurface(lease.target, DawnSessionOptions(), demoPresentationOptions(), extension) { session, presentation ->
             val info = extension.dawnAdapter(session).info
             println("[demo] adapter: ${info.vendor} / ${info.device} (${info.description}, architecture=${info.architecture})")
             controls.initialize(maxParticleCount(session.device.limits))
@@ -108,10 +109,13 @@ internal suspend fun runParticleDemo(controller: DemoSessionController, sessionI
     fun registerRetirement(active: DawnPresentedSession) {
         controller.releasePresentation = {
             // The frame lock already excludes rendering. Bypass application admission so
-            // target retirement cannot wait behind the long-lived simulation block.
-            active.session.run {
-                try { active.session.queue.onSubmittedWorkDone().getOrThrow() }
-                finally { active.presentation.detachTarget(generation); clock.suspend() }
+            // target retirement cannot wait behind the long-lived simulation block. The queue
+            // and the target belong to the session's execution owner, so the release runs there.
+            onGpuOwner(active) {
+                active.session.run {
+                    try { active.session.queue.onSubmittedWorkDone().getOrThrow() }
+                    finally { active.presentation.detachTarget(generation); clock.suspend() }
+                }
             }
         }
     }
@@ -131,76 +135,81 @@ internal suspend fun runParticleDemo(controller: DemoSessionController, sessionI
         val bound = checkNotNull(extension)
         val session = active.session
         val presentation = active.presentation
-        session.run {
-            val info = bound.dawnAdapter(session).info
-            println("[demo] adapter: ${info.vendor} / ${info.device} (${info.description}, architecture=${info.architecture})")
-            var book: ParticleSceneBook? = null
-            var frameCount = 0L
-            var lastExtent: PixelExtent? = null
-            var applicationFailure: Throwable? = null
-            try {
-                while (coroutineContext.isActive) {
-                    requireDemoReady(session)
-                    controller.withSurface { lease ->
-                        if (lease == null || !lease.valid || !controller.state.value.lifecycleActive) {
-                            clock.suspend(); return@withSurface
+        // Dawn drives the session from its execution owner: the pump, the frames and the
+        // device's own work all run there. The admitted application runs there too, exactly
+        // like a `withDawnSurface` block — see [onGpuOwner].
+        onGpuOwner(active) {
+            session.run {
+                val info = bound.dawnAdapter(session).info
+                println("[demo] adapter: ${info.vendor} / ${info.device} (${info.description}, architecture=${info.architecture})")
+                var book: ParticleSceneBook? = null
+                var frameCount = 0L
+                var lastExtent: PixelExtent? = null
+                var applicationFailure: Throwable? = null
+                try {
+                    while (coroutineContext.isActive) {
+                        requireDemoReady(session)
+                        controller.withSurface { lease ->
+                            if (lease == null || !lease.valid || !controller.state.value.lifecycleActive) {
+                                clock.suspend(); return@withSurface
+                            }
+                            val extent = lease.pixelExtent()
+                            if (extent.width <= 0 || extent.height <= 0) { clock.suspend(); return@withSurface }
+                            if (generation != lease.generation) {
+                                check(lease.backend == backend) { "replacement viewport requires a different backend" }
+                                presentation.replaceTarget(lease.target, demoPresentationOptions(book?.format))
+                                generation = lease.generation
+                                surfaceCreations++
+                                registerRetirement(active)
+                                lastExtent = null
+                            }
+                            val selected = presentation.configuration.value ?: return@withSurface
+                            var sceneBook = book
+                            check(sceneBook == null || sceneBook.format == selected.format) {
+                                "replacement surface cannot preserve the simulation texture format"
+                            }
+                            if (sceneBook == null) {
+                                controller.controls.initialize(maxParticleCount(session.device.limits), sessionId)
+                                sceneBook = ParticleSceneBook(session, selected.format, controller.controls.state.value.count)
+                                book = sceneBook
+                                controller.ready(sessionId)
+                            }
+                            val requested = controller.controls.state.value
+                            val current = checkNotNull(sceneBook).reconcile(requested)
+                            val delta = clock.advance(requested, controller.nowNanos())
+                            if (lastExtent != extent) {
+                                println("[demo] configuring surface ${extent.width}x${extent.height}")
+                                lastExtent = extent
+                            }
+                            if (!lease.valid) { clock.suspend(); return@withSurface }
+                            val frame = renderFrame(session, presentation, current, delta) { lease.valid }
+                            if (frame == null || !lease.valid) { clock.suspend(); return@withSurface }
+                            frameCount++
+                            if (frameCount == 1L || frameCount % 120L == 0L)
+                                println("[demo] frame $frameCount rendered (${frame.extent.width}x${frame.extent.height}, particles=${current.count}, paused=${requested.paused}, delta=${delta}s)")
+                            val fingerprint = if (controller.evidence.wantsFingerprint) particleFingerprint(session.device, current) else null
+                            controller.evidence.publish(DemoEvidenceSnapshot(
+                                sessionId = sessionId, phase = controller.state.value.phase,
+                                backend = checkNotNull(backend).name, adapter = info.description,
+                                count = current.count, paused = requested.paused, resetGeneration = sceneBook.resetGeneration,
+                                physicalExtent = frame.extent, surfaceGeneration = generation,
+                                frameCount = frameCount, simulationFingerprint = fingerprint,
+                                deviceCreations = 1, surfaceCreations = surfaceCreations,
+                            ))
                         }
-                        val extent = lease.pixelExtent()
-                        if (extent.width <= 0 || extent.height <= 0) { clock.suspend(); return@withSurface }
-                        if (generation != lease.generation) {
-                            check(lease.backend == backend) { "replacement viewport requires a different backend" }
-                            presentation.replaceTarget(lease.target, demoPresentationOptions(book?.format))
-                            generation = lease.generation
-                            surfaceCreations++
-                            registerRetirement(active)
-                            lastExtent = null
-                        }
-                        val selected = presentation.configuration.value ?: return@withSurface
-                        var sceneBook = book
-                        check(sceneBook == null || sceneBook.format == selected.format) {
-                            "replacement surface cannot preserve the simulation texture format"
-                        }
-                        if (sceneBook == null) {
-                            controller.controls.initialize(maxParticleCount(session.device.limits), sessionId)
-                            sceneBook = ParticleSceneBook(session, selected.format, controller.controls.state.value.count)
-                            book = sceneBook
-                            controller.ready(sessionId)
-                        }
-                        val requested = controller.controls.state.value
-                        val current = checkNotNull(sceneBook).reconcile(requested)
-                        val delta = clock.advance(requested, controller.nowNanos())
-                        if (lastExtent != extent) {
-                            println("[demo] configuring surface ${extent.width}x${extent.height}")
-                            lastExtent = extent
-                        }
-                        if (!lease.valid) { clock.suspend(); return@withSurface }
-                        val frame = renderFrame(session, presentation, current, delta) { lease.valid }
-                        if (frame == null || !lease.valid) { clock.suspend(); return@withSurface }
-                        frameCount++
-                        if (frameCount == 1L || frameCount % 120L == 0L)
-                            println("[demo] frame $frameCount rendered (${frame.extent.width}x${frame.extent.height}, particles=${current.count}, paused=${requested.paused}, delta=${delta}s)")
-                        val fingerprint = if (controller.evidence.wantsFingerprint) particleFingerprint(session.device, current) else null
-                        controller.evidence.publish(DemoEvidenceSnapshot(
-                            sessionId = sessionId, phase = controller.state.value.phase,
-                            backend = checkNotNull(backend).name, adapter = info.description,
-                            count = current.count, paused = requested.paused, resetGeneration = sceneBook.resetGeneration,
-                            physicalExtent = frame.extent, surfaceGeneration = generation,
-                            frameCount = frameCount, simulationFingerprint = fingerprint,
-                            deviceCreations = 1, surfaceCreations = surfaceCreations,
-                        ))
+                        delay(1)
                     }
-                    delay(1)
+                } catch (caught: Throwable) { applicationFailure = caught; throw caught }
+                finally {
+                    demoCleanup(applicationFailure, {
+                        controller.withSurface {
+                            demoCleanup(null,
+                                { controller.releasePresentation?.invoke() },
+                                { controller.releasePresentation = null; book?.close() },
+                            )
+                        }
+                    })
                 }
-            } catch (caught: Throwable) { applicationFailure = caught; throw caught }
-            finally {
-                demoCleanup(applicationFailure, {
-                    controller.withSurface {
-                        demoCleanup(null,
-                            { controller.releasePresentation?.invoke() },
-                            { controller.releasePresentation = null; book?.close() },
-                        )
-                    }
-                })
             }
         }
     } catch (caught: Throwable) { failure = caught; throw caught }
@@ -225,8 +234,8 @@ private suspend fun openPresentedSession(
         if (lease == null || !lease.valid) return@withSurface
         lease.pixelExtent()
         try {
-            val extension = Dawn4kWebGpuToolkitExtension()
-            val opened = openDawnSurface(lease.target, DawnSessionOptions(config = DawnConfig(lease.backend)), demoPresentationOptions(), extension)
+            val extension = Dawn4kWebGpuToolkitExtension(dawnConfig = DawnConfig(lease.backend))
+            val opened = openDawnSurface(lease.target, DawnSessionOptions(), demoPresentationOptions(), extension)
             controller.sessionOpened(opened.session)
             onOpened(OpenedPresentation(opened, extension, lease.backend, lease.generation))
         } catch (caught: Throwable) {
@@ -279,6 +288,15 @@ private fun requireDemoReady(session: Session) {
         else -> error("GPU session is no longer ready: ${session.state.value}")
     }
 }
+
+/**
+ * Runs [block] on the session's execution owner, the thread Dawn is driven from. Every call
+ * that touches the device, the queue or the surface belongs there: issued from another thread
+ * while the owner encodes, it races Dawn's own work — on Metal that race aborted a test run
+ * inside `Buffer::Initialize`, for a buffer created from a worker-thread coroutine.
+ */
+private suspend fun <T> onGpuOwner(presented: DawnPresentedSession, block: suspend () -> T): T =
+    withContext(checkNotNull(presented.session.executionOwner) { "the session pins no execution owner" }) { block() }
 
 private suspend fun demoCleanup(primary: Throwable?, vararg actions: suspend () -> Unit) = withContext(NonCancellable) {
     var first = primary
