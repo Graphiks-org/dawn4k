@@ -82,10 +82,12 @@ class Dawn4kWebGpuToolkitExtension(
             }
         }
         is DawnExecutionMode.Manual -> {
-            // `Manual` creates the context on the caller-provided pinned owner — the same
-            // thread the caller drives progression from — and does not pump: the toolkit arms
-            // session.manualProgress after startup, and the caller drives processEvents from
-            // exactly one driver on that owner.
+            // `Manual` creates the context on the caller-provided pinned owner and arms
+            // session.manualProgress: the caller may drive processEvents from exactly one
+            // driver on that owner. The instance also keeps a cooperative pump on the owner
+            // so bootstrap requests settle and release waits deliver even when the caller's
+            // driver is idle — without it, a Manual session cannot progress to Ready nor
+            // release (measured: startup timeout, then ShutdownTimedOut with leaked handles).
             val context = execution.owner.runBlocking { DawnContext.create(dawnConfig) }
             Dawn4kToolkitInstance(
                 context = context,
@@ -93,6 +95,7 @@ class Dawn4kWebGpuToolkitExtension(
                 progression = Progression.Manual,
                 sessionConfig = config,
             ).also {
+                it.startPump()
                 synchronized(opened) { lastOpened = it }
             }
         }
