@@ -66,8 +66,13 @@ class DawnContext internal constructor(private val runtime: DawnRuntime) : AutoC
      * Invokes [listener] whenever work that only [processEvents] can settle appears on this
      * context: a request awaiting its native callback, the teardown of a device, a rejected
      * device. The toolkit uses it to pump only while there is something to settle. `null`
-     * removes the listener. The listener must be light and thread-safe: it may run on any
-     * thread that issues a request.
+     * removes the listener.
+     *
+     * A signal announces work appearing, not each step of settling it: a listener that pumps
+     * pumps until [hasPendingOperations] is false. The listener should be light and
+     * thread-safe; it may run on any thread that issues a request, closes a device or releases
+     * a rejected one. A listener that throws does not take the context down — the work is
+     * already registered — its failure is written to the standard error.
      */
     fun setPendingWorkListener(listener: (() -> Unit)?) = runtime.setPendingWorkListener(listener)
 

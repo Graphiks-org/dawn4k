@@ -56,7 +56,16 @@ internal class DawnRuntime internal constructor(internal val config: DawnConfig)
     internal fun setPendingWorkListener(listener: (() -> Unit)?) { pendingWorkListener.value = listener }
 
     /** Called outside every lock: a listener may come back into the runtime. */
-    private fun signalPendingWork() { pendingWorkListener.value?.invoke() }
+    private fun signalPendingWork() {
+        val listener = pendingWorkListener.value ?: return
+        try {
+            listener.invoke()
+        } catch (failure: Throwable) {
+            // A notification must not take the runtime down: the work it announces is already
+            // registered, and the request or the release it interrupts could never complete.
+            writeStandardError("dawn4k: pending-work listener failed:\n${failure.stackTraceToString()}\n")
+        }
+    }
 
     internal fun <T> pending(owner: Any, releaseRejected: (T) -> Unit): PendingOperation<T> {
         requireOpen()
