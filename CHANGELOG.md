@@ -91,6 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `DawnContext.setPendingWorkListener(listener)`: the context reports work that only `processEvents()` can settle — a request awaiting its native callback, a device teardown, a rejected device — which is how the toolkit pumps `Manual` sessions on demand.
 
+### Removed
+- `DawnManualProgress`, a public class the toolkit never constructed: the Manual handle is the toolkit contract's `Session.manualProgress`.
+
 ### Built with
 - Kotlin 2.4.10, Gradle 9.8.0, AGP 9.0.0
 - Koin 4.0.0, Ktor 3.0.3, Compose Multiplatform 1.11.1
