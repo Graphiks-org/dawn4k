@@ -2,6 +2,7 @@ package org.graphiks.dawn4k.internal
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.selects.select
+import kotlinx.atomicfu.atomic
 import org.graphiks.dawn4k.DawnConfig
 import org.graphiks.dawn4k.mapper.allocateDawnTogglesOrNull
 import org.graphiks.dawn4k.mapper.allocateRequestAdapterOptions
@@ -29,6 +30,8 @@ internal class DawnRuntime internal constructor(internal val config: DawnConfig)
     private val closedMarker = CompletableDeferred<Unit>()
     private var processing = false
     private var instance: WGPUInstance? = null
+    /** The toolkit's wake-up for work only [processEvents] can settle; see [DawnContext.setPendingWorkListener]. */
+    private val pendingWorkListener = atomic<(() -> Unit)?>(null)
 
     init {
         prepareDawnRuntime()
@@ -50,6 +53,11 @@ internal class DawnRuntime internal constructor(internal val config: DawnConfig)
 
     internal fun postCallback(action: () -> Unit) = mailbox.post(action)
 
+    internal fun setPendingWorkListener(listener: (() -> Unit)?) { pendingWorkListener.value = listener }
+
+    /** Called outside every lock: a listener may come back into the runtime. */
+    private fun signalPendingWork() { pendingWorkListener.value?.invoke() }
+
     internal fun <T> pending(owner: Any, releaseRejected: (T) -> Unit): PendingOperation<T> {
         requireOpen()
         lateinit var operation: PendingOperation<T>
@@ -60,6 +68,7 @@ internal class DawnRuntime internal constructor(internal val config: DawnConfig)
         }
         operations.register(owner, operation)
         operation.ownershipCompletion.invokeOnCompletion { operations.ownershipSettled(operation) }
+        signalPendingWork()
         return operation
     }
 
@@ -121,6 +130,7 @@ internal class DawnRuntime internal constructor(internal val config: DawnConfig)
             }
             instance.also { instance = null; closedMarker.complete(Unit) }
         }
+        pendingWorkListener.value = null
         released?.let { wgpuInstanceRelease(it) }
     }
 
@@ -148,7 +158,10 @@ internal class DawnRuntime internal constructor(internal val config: DawnConfig)
     }
 
     internal fun registerSession(session: DeviceSession) { lock.withLock { sessions += session } }
-    internal fun beginTeardown(session: DeviceSession) { lock.withLock { teardowns += session } }
+    internal fun beginTeardown(session: DeviceSession) {
+        lock.withLock { teardowns += session }
+        signalPendingWork()
+    }
     internal fun finishTeardown(session: DeviceSession) {
         lock.withLock { teardowns.remove(session); sessions.remove(session) }
     }
@@ -284,6 +297,7 @@ internal class DawnRuntime internal constructor(internal val config: DawnConfig)
         // Dawn release may enqueue the loss callback; keep routes until loss is delivered.
         outcome.device?.let {
             lock.withLock { rejectedDevices += outcome.callbacks }
+            signalPendingWork()
             outcome.callbacks.lost.invokeOnCompletion {
                 postCallback { lock.withLock { rejectedDevices.remove(outcome.callbacks) } }
             }
