@@ -247,10 +247,14 @@ L’arrêt d’une session ne retire jamais un propriétaire emprunté : un dém
 réessayé ou une fenêtre rouverte ouvre sa session suivante sur le même
 propriétaire, que seul son propre `close()` retire.
 
-Pour une progression manuelle, fournir `DawnExecutionMode.Manual(owner)`.
-Le bootstrap progresse jusqu’au transfert vers `session.manualProgress`. Appeler
-`processEvents()` sur le même propriétaire, depuis un seul driver (pilote de
-progression), en cédant régulièrement l’exécution. Le driver s’exécute pendant
+Pour une progression manuelle, fournir `DawnExecutionMode.Manual(owner)`. Le
+toolkit ne pompe que pendant qu’une opération Dawn est en vol — requêtes de
+démarrage, toute attente d’un rappel natif, démontage — et dort sinon : rien ne
+réveille l’owner au repos. L’application pilote le reste par
+`session.manualProgress`. Appeler `processEvents()` sur le même propriétaire,
+depuis un seul driver (pilote de progression), en cédant régulièrement l’exécution.
+Une perte de device au repos est observée par le prochain `processEvents()` de
+l’application ou par sa prochaine requête. Le driver s’exécute pendant
 les suspensions du travail GPU. L’annuler et le rejoindre, appeler
 `manualProgress.stop()`, puis arrêter la session hors de `session.run`. L’arrêt
 persistant refuse un driver actif ; les helpers à portée définie le révoquent

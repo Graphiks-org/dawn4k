@@ -85,6 +85,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DawnSessionOptions` reach the session. `config`, `execution` and `progressInterval` build the extension that `openDawnSurface`, `withDawnSurface`, `openDawnWindow` and `withDawnWindow` open when the caller supplies none: `config` was ignored everywhere and `execution` only by `openDawnSurface`, so a requested backend, toggle chain or `implicitDeviceSynchronization` silently stayed at the default. `adapterOptions` reach the adapter request ahead of the toolkit's hints, which cannot choose a feature level; `openDawnSession` rejects hints and adapter options together instead of dropping the hints. `Dawn4kWebGpuToolkitExtension` gains `progressInterval` — source-compatible, binary-incompatible for compiled consumers, which recompile.
 - The particle demo's session controller rendered from `Dispatchers.Default`: its admitted loop and its target retirement issued Dawn calls from worker threads while the execution owner pumped and encoded on the same device — an unsynchronized race inside Dawn. On Metal it aborted the process roughly one run in three (`Buffer::Initialize` locally, the `encodeSignalEvent:value: with uncommitted encoder` assertion on CI, in the demo's own JVM suite; master was red on it). Both now run on the session's execution owner, as a `withDawnSurface` block does.
 
+### Changed
+- A `Manual` progression session pumps Dawn events only while work is in flight — startup requests, any wait on a native callback, teardown — and sleeps otherwise, so nothing wakes the owner thread at rest; `Managed` keeps its continuous pump. A device lost at rest is observed by the application's next `processEvents()` or its next request. Before, the `Manual` instance ran the same continuous pump as `Managed` for the whole life of the session (PR #18 kept it to let bootstrap and teardown settle), so the mode brought no rest and the application's `processEvents()` was superfluous.
+
+### Added
+- `DawnContext.setPendingWorkListener(listener)`: the context reports work that only `processEvents()` can settle — a request awaiting its native callback, a device teardown, a rejected device — which is how the toolkit pumps `Manual` sessions on demand.
+
 ### Built with
 - Kotlin 2.4.10, Gradle 9.8.0, AGP 9.0.0
 - Koin 4.0.0, Ktor 3.0.3, Compose Multiplatform 1.11.1

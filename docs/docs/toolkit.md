@@ -239,9 +239,13 @@ caller-owned and must outlive native cleanup. Shutting a session down never
 retires a borrowed owner: a retried startup or a reopened window opens its next
 session on the same owner, which only its own `close()` retires.
 
-For manual progression, supply `DawnExecutionMode.Manual(owner)`. Bootstrap pumps
-until ownership transfers to `session.manualProgress`. Call `processEvents()` only
-on that same owner, from exactly one driver, yielding between bounded iterations.
+For manual progression, supply `DawnExecutionMode.Manual(owner)`. The toolkit pumps
+only while Dawn work is in flight — startup requests, any wait on a native callback,
+teardown — and sleeps otherwise: nothing wakes the owner at rest. The application
+drives the rest through `session.manualProgress`. Call `processEvents()` only on
+that same owner, from exactly one driver, yielding between bounded iterations. A
+device lost at rest is observed by the application's next `processEvents()` or its
+next request.
 Run that driver alongside suspended GPU work. Cancel/join the driver, call
 `manualProgress.stop()`, then invoke shutdown outside `session.run`. A persistent
 shutdown rejects an active manual driver; scoped helpers revoke it on scope exit.

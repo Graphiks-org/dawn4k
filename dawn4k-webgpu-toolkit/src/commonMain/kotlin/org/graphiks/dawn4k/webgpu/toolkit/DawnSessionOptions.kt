@@ -19,7 +19,12 @@ sealed interface DawnExecutionMode {
     /** The toolkit pumps Dawn events on [owner]: borrowed when supplied, a session-owned dedicated dispatcher otherwise. */
     data class Managed(override val owner: DawnExecutionOwner? = null) : DawnExecutionMode
 
-    /** The application pumps Dawn events itself through [Session.manualProgress], from one driver on [owner]. */
+    /**
+     * The application drives idle-time progression through [Session.manualProgress], from one
+     * driver on [owner]. The toolkit still pumps while Dawn work is in flight — startup
+     * requests, any wait on a native callback, teardown — and sleeps otherwise: a device lost
+     * at rest is observed by the application's next `processEvents()` or its next request.
+     */
     data class Manual(override val owner: DawnExecutionOwner) : DawnExecutionMode
 }
 
