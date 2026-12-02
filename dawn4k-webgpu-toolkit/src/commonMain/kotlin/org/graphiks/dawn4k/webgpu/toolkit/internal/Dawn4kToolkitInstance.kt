@@ -14,6 +14,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import org.graphiks.dawn4k.DawnAdapter
@@ -177,22 +180,55 @@ internal class Dawn4kToolkitInstance(
     }
 
     /**
-     * Starts the pump that drives this context for the life of the instance.
+     * Starts the pump that drives this context for the life of the instance, on the owner's
+     * dispatcher — the thread that created the context. Both loops yield between iterations
+     * so requests marshalled onto the same thread progress: a tight loop would starve them.
      *
-     * `EventLoop` tells the toolkit that this extension drives its own loop, so nothing else
-     * pumps. The loop runs on the owner's dispatcher — the thread that created the context —
-     * and yields between iterations so requests marshalled onto the same thread progress.
+     * `EventLoop` keeps the historical loop, a tick every [progressInterval] for the life of
+     * the instance: the extension drives the progression and nothing else pumps. `Manual`
+     * pumps on demand instead — only while the context has work in flight: startup requests,
+     * any wait on a native callback, teardown. It sleeps otherwise, so nothing wakes the owner
+     * at rest, and the application's [pumpEvents] drives the rest.
      */
     internal fun startPump() {
         if (pumpJob != null) return
+        if (progression == Progression.Manual) startOnDemandPump() else startContinuousPump()
+    }
+
+    private fun startContinuousPump() {
         pumpJob = pumpScope.launch(owner.dispatcher) {
             while (isActive) {
-                runCatching { context.processEvents() }
-                // Yield to whatever else the owner thread has queued — a marshalled request,
-                // for instance — before pumping again: a tight loop here would starve it.
+                pumpOnce()
                 delay(progressInterval)
             }
         }
+    }
+
+    /**
+     * The `Manual` loop. The wake counter is read before sleeping, and a signal that arrived
+     * in between is still seen: `first` compares against the counter's current value. Once
+     * awake, the loop ticks while the context has pending work, then a few quiet ticks for
+     * callbacks posted right after the last operation, and goes back to sleep.
+     */
+    private fun startOnDemandPump() {
+        context.setPendingWorkListener { wake.updateAndGet { it + 1 } }
+        pumpJob = pumpScope.launch(owner.dispatcher) {
+            while (isActive) {
+                val seen = wake.value
+                if (!context.hasPendingOperations()) wake.first { it > seen }
+                var quiet = 0
+                while (isActive && (context.hasPendingOperations() || quiet < ON_DEMAND_QUIET_TICKS)) {
+                    pumpOnce()
+                    quiet = if (context.hasPendingOperations()) 0 else quiet + 1
+                    delay(progressInterval)
+                }
+            }
+        }
+    }
+
+    private fun pumpOnce() {
+        pumpTicks.incrementAndGet()
+        runCatching { context.processEvents() }
     }
 
     /** Stops the pump started by [startPump]. */
@@ -204,11 +240,20 @@ internal class Dawn4kToolkitInstance(
     private companion object {
         /** How long close drains pending native work before giving up. */
         private val CLOSE_DRAIN_BUDGET = 2.seconds
+
+        /** Ticks the on-demand pump keeps taking once no work is in flight, for callbacks posted right after the last operation. */
+        private const val ON_DEMAND_QUIET_TICKS = 2
     }
 
     /** The scope of the pump; cancelled with the instance. */
     private val pumpScope = CoroutineScope(SupervisorJob() + owner.dispatcher)
     private var pumpJob: Job? = null
+
+    /** The context's pending-work signal, for the on-demand pump; the context's listener increments it. */
+    private val wake = MutableStateFlow(0L)
+
+    /** One `processEvents()` by the pump, in either loop; tests read it to tell the modes apart. */
+    internal val pumpTicks = atomic(0L)
 
     /** One caller runs the teardown; a second close returns immediately instead of racing it. */
     private val closeGuard = atomic(false)
@@ -241,6 +286,7 @@ internal class Dawn4kToolkitInstance(
 
     private fun closeOnOwner() {
         stopPump()
+        context.setPendingWorkListener(null)
         val clock = TimeSource.Monotonic
         val deadline = clock.markNow() + CLOSE_DRAIN_BUDGET
         while (context.hasPendingOperations() && clock.markNow() < deadline) {

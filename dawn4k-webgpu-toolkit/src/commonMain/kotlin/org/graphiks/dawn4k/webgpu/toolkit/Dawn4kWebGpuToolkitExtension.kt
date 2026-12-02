@@ -35,6 +35,10 @@ import kotlin.time.Duration
  * used. `Manual` creates the context on a caller-provided pinned owner instead and arms
  * [Session.manualProgress]: the caller then drives `processEvents` from exactly one driver on
  * that same owner, which is what an embedded renderer driving frames from its own loop needs.
+ * A `Manual` instance still pumps while Dawn work is in flight — startup requests, any wait on
+ * a native callback, teardown — and sleeps otherwise: nothing wakes the owner at rest, and a
+ * device lost at rest is observed by the application's next `processEvents()` or its next
+ * request.
  *
  * A session opened without an extension runs on the one [DawnSessionOptions] describe; one
  * opened with this extension runs on the configuration given here.

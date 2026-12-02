@@ -4,7 +4,12 @@ import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.*
 import org.graphiks.dawn4k.webgpu.toolkit.internal.currentOsThreadId
 
-/** A dispatcher pinned to one OS thread. Borrowed dispatchers must provide that guarantee. */
+/**
+ * A dispatcher pinned to one OS thread. Borrowed dispatchers must provide that guarantee.
+ *
+ * Under `Manual` progression the toolkit pumps on the owner only while a Dawn operation is
+ * in flight, and leaves the thread to the application's single driver otherwise.
+ */
 class DawnExecutionOwner private constructor(
     internal val dispatcher: CoroutineDispatcher,
     private val resource: AutoCloseable?,
