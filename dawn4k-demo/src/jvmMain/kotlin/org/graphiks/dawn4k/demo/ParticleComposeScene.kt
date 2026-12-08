@@ -16,9 +16,12 @@ import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
+import androidx.compose.ui.platform.FrameRecomposer
 import androidx.compose.ui.platform.PlatformContext
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.platform.registerSkikoComposeImplementation
 import androidx.compose.ui.scene.CanvasLayersComposeScene
+import androidx.compose.ui.scene.ComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
@@ -55,10 +58,8 @@ internal class ParticleComposeScene(
         }
         override fun requestFocus(): Boolean = window.isWindowFocused
     }
-    private val scene = CanvasLayersComposeScene(
-        density = Density(1f), size = IntSize.Zero,
-        coroutineContext = dispatcher, platformContext = platform,
-    )
+    private val frameRecomposer = FrameRecomposer(dispatcher)
+    private val scene = createScene()
     private var raster: Surface? = null
     private var bitmap: Bitmap? = null
     private var closed = false
@@ -112,8 +113,12 @@ internal class ParticleComposeScene(
         requireOwner()
         dispatcher.drain()
         val target = raster ?: return UiPixelFrame(0, 0, 0, byteArrayOf())
+        frameRecomposer.performFrame(timeNanos)
+        dispatcher.drain()
         target.canvas.clear(0)
-        scene.render(target.canvas.asComposeCanvas(), timeNanos)
+        scene.measureAndLayout()
+        dispatcher.drain()
+        scene.draw(target.canvas.asComposeCanvas())
         dispatcher.drain()
         val pixels = checkNotNull(bitmap)
         check(target.readPixels(pixels, 0, 0)) { "Skia raster pixel copy failed" }
@@ -154,7 +159,11 @@ internal class ParticleComposeScene(
         try { scene.close() }
         finally {
             try { bitmap?.close() }
-            finally { raster?.close(); dispatcher.close() }
+            finally {
+                raster?.close()
+                frameRecomposer.close()
+                dispatcher.close()
+            }
             bitmap = null
             raster = null
         }
@@ -163,6 +172,18 @@ internal class ParticleComposeScene(
     private fun requireOwner() {
         check(Thread.currentThread() === owner) { "Compose raster scene accessed off its owner" }
         check(!closed) { "Compose raster scene is closed" }
+    }
+
+    /**
+     * The Skiko graphics and text registries are process-wide and installed by the desktop entry
+     * points, which this windowless scene bypasses: install them before the first node owner.
+     */
+    private fun createScene(): ComposeScene {
+        registerSkikoComposeImplementation()
+        return CanvasLayersComposeScene(
+            density = Density(1f), size = IntSize.Zero,
+            frameRecomposer = frameRecomposer, platformContext = platform,
+        )
     }
 
     private class RasterWindowInfo : WindowInfo {

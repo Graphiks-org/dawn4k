@@ -2,7 +2,9 @@ plugins { id("com.android.application") }
 
 android {
     namespace = "org.graphiks.dawn4k.toolkit.examples.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         applicationId = "org.graphiks.dawn4k.toolkit.examples.app"
         minSdk = 28

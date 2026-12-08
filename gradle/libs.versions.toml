@@ -1,9 +1,9 @@
 [versions]
 # Core Tooling
-kotlin = "2.4.20"
-agp = "9.0.0"
-compose-multiplatform = "1.11.1"
-dokka = "2.2.0"
+kotlin = "2.5.0"
+agp = "9.4.1"
+compose-multiplatform = "1.13.0"
+dokka = "2.3.0"
 maven-publish = "0.36.0"
 dokka-mkdocs = "0.6.3"
 
@@ -14,7 +14,7 @@ koin = "4.0.0"
 ktor = "3.0.3"
 kotlinx-serialization = "1.8.0"
 androidx-activity-compose = "1.10.1"
-androidx-lifecycle = "2.10.0"
+androidx-lifecycle = "2.11.0"
 androidx-test-runner = "1.7.0"
 
 # Build tooling (buildSrc only)
@@ -26,7 +26,7 @@ webgpu = "0.1.0"
 kffi = "0.1.0"
 
 # Skiko native runtime (managed by the Compose plugin version)
-skiko = "0.144.6"
+skiko = "0.156.1"
 lwjgl = "3.4.3"
 
 [libraries]
@@ -77,6 +77,11 @@ kffi-x11-jvm = { module = "org.graphiks.kffi:x11-jvm", version.ref = "kffi" }
 webgpu-toolkit-core = { module = "org.graphiks.webgpu:toolkit-core", version.ref = "webgpu" }
 webgpu-toolkit-surface = { module = "org.graphiks.webgpu:toolkit-surface", version.ref = "webgpu" }
 webgpu-toolkit-tck = { module = "org.graphiks.webgpu:toolkit-tck", version.ref = "webgpu" }
+
+# Compose Multiplatform libraries
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
 
 # Compose Desktop (application)
 compose-desktop-currentOs = { module = "org.jetbrains.compose.desktop:desktop", version.ref = "compose-multiplatform" }

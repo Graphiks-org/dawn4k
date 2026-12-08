@@ -25,7 +25,9 @@ kotlin {
     jvm()
     android {
         namespace = "org.graphiks.dawn4k.demo"
-        compileSdk = 37
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
         minSdk = 28
         androidResources { enable = true }
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
@@ -45,9 +47,9 @@ kotlin {
             implementation(libs.webgpu.descriptors)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.serialization.json)
-            implementation(compose.runtime)
-            implementation(compose.foundation)
-            implementation(compose.ui)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.ui)
         }
         androidMain.dependencies { implementation(libs.androidx.lifecycle.runtime.compose) }
         commonTest.dependencies {
