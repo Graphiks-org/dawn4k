@@ -23,7 +23,7 @@ If applicable, add screenshots.
 
 **Environment:**
 - OS: [e.g. macOS 15.2, Android 15, iOS 19]
-- Java/Kotlin Version: [e.g. Java 25, Kotlin 2.3.21]
+- Java/Kotlin Version: [e.g. Java 25, Kotlin 2.5.0]
 - Project version: [e.g. 1.0.0]
 
 **Additional context**
