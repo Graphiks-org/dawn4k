@@ -8,7 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.asComposeCanvas
+import androidx.compose.ui.graphics.SkiaCanvasHolder
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -65,6 +65,7 @@ internal class ParticleComposeScene(
     private val scene = createScene()
     private var raster: Surface? = null
     private var bitmap: Bitmap? = null
+    private val canvasHolder = SkiaCanvasHolder()
     private var closed = false
     private var scale = 1
     private var size = IntSize.Zero
@@ -121,7 +122,7 @@ internal class ParticleComposeScene(
         target.canvas.clear(0)
         scene.measureAndLayout()
         dispatcher.drain()
-        scene.draw(target.canvas.asComposeCanvas())
+        canvasHolder.drawInto(target.canvas, scene::draw)
         dispatcher.drain()
         val pixels = checkNotNull(bitmap)
         check(target.readPixels(pixels, 0, 0)) { "Skia raster pixel copy failed" }
