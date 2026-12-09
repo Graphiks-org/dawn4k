@@ -1,8 +1,17 @@
 package org.graphiks.dawn4k.demo
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -128,6 +137,29 @@ class ParticleComposeSceneTest {
         assertFailsWith<IllegalArgumentException> { scene.resize(-1, 600, 1) }
     }
 
+    @Test fun stateWrittenOffTheOwnerAppliesBeforeAPointerEvent() {
+        val moved = mutableStateOf(false)
+        var presses = 0
+        val controller = DemoSessionController(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        try {
+            ParticleComposeScene(controller, {}, {}, content = {
+                Box(Modifier.size(100.dp).offset { IntOffset(0, if (moved.value) 400 else 0) }
+                    .pointerInput(Unit) { detectTapGestures(onPress = { presses++ }) })
+            }).use { scene ->
+                scene.resize(800, 600, 1)
+                scene.focus(true)
+                scene.render(0)
+                clickAt(scene, 50f, 50f)
+                assertEquals(1, presses)
+                Executors.newSingleThreadExecutor().use { executor ->
+                    executor.submit { moved.value = true }.get(5, TimeUnit.SECONDS)
+                }
+                clickAt(scene, 50f, 50f)
+                assertEquals(1, presses)
+            }
+        } finally { runBlocking { controller.close() } }
+    }
+
     private fun withRaster(
         onClose: () -> Unit = {},
         block: (ParticleComposeScene, DemoSessionController, MutableMap<String, LogicalViewport>) -> Unit,
@@ -145,8 +177,12 @@ class ParticleComposeSceneTest {
     }
 
     private fun click(scene: ParticleComposeScene, area: LogicalViewport) {
-        scene.pointer(PointerEventType.Press, area.x + area.width / 2, area.y + area.height / 2, true)
-        scene.pointer(PointerEventType.Release, area.x + area.width / 2, area.y + area.height / 2, false)
+        clickAt(scene, area.x + area.width / 2, area.y + area.height / 2)
+    }
+
+    private fun clickAt(scene: ParticleComposeScene, x: Float, y: Float) {
+        scene.pointer(PointerEventType.Press, x, y, true)
+        scene.pointer(PointerEventType.Release, x, y, false)
         scene.render(demoMonotonicNanos())
     }
 

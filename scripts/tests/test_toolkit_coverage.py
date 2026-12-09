@@ -119,6 +119,36 @@ class CoverageFixtures(unittest.TestCase):
         with self.assertRaises(verify.VerificationError): verify.verify_metadata(documents)
 
 
+class ArchivePublication(unittest.TestCase):
+    """Each published module ships one Kotlin archive and no per-target publication."""
+
+    def layout(self, root, archive=True, legacy=False):
+        base = root / "org/graphiks/webgpu"
+        for module in verify.PUBLISHED_MODULES:
+            directory = base / module / "1.0.0-SNAPSHOT"
+            directory.mkdir(parents=True)
+            (directory / f"{module}-1.0.0-SNAPSHOT.module").write_text("{}")
+            if archive:
+                (directory / f"{module}-1.0.0-SNAPSHOT.kar.xz").write_bytes(b"PK")
+            if legacy and module == "dawn4k-native":
+                (base / "dawn4k-native-iosarm64").mkdir()
+        return root
+
+    def test_eachPublishedModuleShipsOneArchive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            verify.verify_archive_publication(self.layout(Path(tmp)), "1.0.0-SNAPSHOT")
+
+    def test_missingArchiveIsRejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(verify.VerificationError):
+                verify.verify_archive_publication(self.layout(Path(tmp), archive=False), "1.0.0-SNAPSHOT")
+
+    def test_legacyTargetPublicationBesideTheArchiveIsRejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(verify.VerificationError):
+                verify.verify_archive_publication(self.layout(Path(tmp), legacy=True), "1.0.0-SNAPSHOT")
+
+
 class WindowsRuntimeArchives(unittest.TestCase):
     """The published manifest is the single source for the Windows dependency set."""
 

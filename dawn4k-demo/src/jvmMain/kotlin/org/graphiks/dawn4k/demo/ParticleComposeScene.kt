@@ -1,12 +1,14 @@
 package org.graphiks.dawn4k.demo
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.asComposeCanvas
+import androidx.compose.ui.graphics.SkiaCanvasHolder
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -43,6 +45,7 @@ internal class ParticleComposeScene(
     onClose: () -> Unit,
     onViewportBounds: (LogicalViewport) -> Unit,
     onControlBounds: ((String, LogicalViewport) -> Unit)? = null,
+    content: (@Composable () -> Unit)? = null,
 ) : AutoCloseable {
     private val owner = Thread.currentThread()
     private val dispatcher = SceneOwnerDispatcher(owner)
@@ -62,6 +65,7 @@ internal class ParticleComposeScene(
     private val scene = createScene()
     private var raster: Surface? = null
     private var bitmap: Bitmap? = null
+    private val canvasHolder = SkiaCanvasHolder()
     private var closed = false
     private var scale = 1
     private var size = IntSize.Zero
@@ -69,7 +73,7 @@ internal class ParticleComposeScene(
     init {
         require(ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) { "Wayland BGRA frames require little-endian pixels" }
         scene.setContent {
-            ParticleDemoContent(controller, false, onClose, onViewportBounds,
+            content?.invoke() ?: ParticleDemoContent(controller, false, onClose, onViewportBounds,
                 viewport = { Box(it) }, onControlBounds = onControlBounds)
         }
     }
@@ -118,7 +122,7 @@ internal class ParticleComposeScene(
         target.canvas.clear(0)
         scene.measureAndLayout()
         dispatcher.drain()
-        scene.draw(target.canvas.asComposeCanvas())
+        canvasHolder.drawInto(target.canvas, scene::draw)
         dispatcher.drain()
         val pixels = checkNotNull(bitmap)
         check(target.readPixels(pixels, 0, 0)) { "Skia raster pixel copy failed" }
@@ -129,6 +133,7 @@ internal class ParticleComposeScene(
     fun pointer(type: PointerEventType, x: Float, y: Float, pressed: Boolean) {
         requireOwner()
         dispatcher.drain()
+        Snapshot.sendApplyNotifications()
         if (!window.isWindowFocused || raster == null) return
         scene.sendPointerEvent(type, Offset(x * scale, y * scale),
             buttons = PointerButtons(isPrimaryPressed = pressed),
@@ -138,6 +143,7 @@ internal class ParticleComposeScene(
     fun key(key: Key, type: KeyEventType, shift: Boolean = false) {
         requireOwner()
         dispatcher.drain()
+        Snapshot.sendApplyNotifications()
         if (!window.isWindowFocused || raster == null) return
         scene.sendKeyEvent(KeyEvent(key, type, isShiftPressed = shift))
     }

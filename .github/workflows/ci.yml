@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Xcode 26 is required by Compose Multiplatform 1.11.1 for the iOS link.
+          # Xcode 26 links iOS and tvOS with Compose Multiplatform 1.13.0 and Kotlin 2.5.0.
           - os: macos-26
             backend: Metal
             android-tools: '15641748'
@@ -135,6 +135,11 @@ jobs:
       - name: Run JVM Fast-Track Tests
         if: steps.test-strategy.outputs.strategy == 'fast-track'
         run: ./gradlew jvmTest -Pdawn.acid.ignoreFailures=true --no-daemon --continue --stacktrace
+
+      # The task drops DISPLAY itself and renders on CPU Skia pixels without any AWT window.
+      - name: Headless Wayland scene probe
+        if: runner.os == 'Linux' && steps.test-strategy.outputs.strategy == 'deep'
+        run: ./gradlew :dawn4k-demo:runComposeSceneWaylandProbe --no-daemon --stacktrace
 
       - name: Boot Apple simulators for Metal tests
         if: runner.os == 'macOS' && steps.test-strategy.outputs.strategy == 'deep'
