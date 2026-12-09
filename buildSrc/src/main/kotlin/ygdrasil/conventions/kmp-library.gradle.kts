@@ -45,7 +45,9 @@ tasks.withType<KotlinNativeSimulatorTest>().configureEach {
 extensions.configure<KotlinMultiplatformAndroidComponentsExtension> {
     finalizeDsl(
         Action<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension> {
-            compileSdk = 37
+            compileSdk {
+                version = release(37) { minorApiLevel = 1 }
+            }
             minSdk = 24
         }
     )

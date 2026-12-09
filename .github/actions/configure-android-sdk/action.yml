@@ -46,7 +46,7 @@ runs:
       run: |
         tools='23.0'
         if [ '${{ inputs.bootstrapped-sdkmanager }}' = 'true' ]; then tools='${{ inputs.cmdline-tools-version }}'; fi
-        packages=('platforms;android-37.0' 'build-tools;37.0.0')
+        packages=('platforms;android-37.1' 'build-tools;37.0.0')
         if [ '${{ inputs.install-ndk }}' = 'true' ]; then packages+=('ndk;28.2.13676358'); fi
         "$ANDROID_HOME/cmdline-tools/$tools/bin/sdkmanager" "${packages[@]}"
 
@@ -56,6 +56,6 @@ runs:
       run: |
         $tools = '23.0'
         if ('${{ inputs.bootstrapped-sdkmanager }}' -eq 'true') { $tools = '${{ inputs.cmdline-tools-version }}' }
-        $packages = @('platforms;android-37.0', 'build-tools;37.0.0')
+        $packages = @('platforms;android-37.1', 'build-tools;37.0.0')
         if ('${{ inputs.install-ndk }}' -eq 'true') { $packages += 'ndk;28.2.13676358' }
         & "$env:ANDROID_HOME\cmdline-tools\$tools\bin\sdkmanager.bat" @packages
