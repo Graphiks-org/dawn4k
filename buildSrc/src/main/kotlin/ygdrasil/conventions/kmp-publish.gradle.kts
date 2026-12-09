@@ -1,7 +1,16 @@
+@file:OptIn(ExperimentalKotlinGradlePluginApi::class)
 package ygdrasil.conventions
+
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.plugin.KotlinPublicationFormat
 
 plugins {
     id("com.vanniktech.maven.publish")
+}
+
+extensions.configure<KotlinMultiplatformExtension>("kotlin") {
+    publishing { publicationFormat.set(KotlinPublicationFormat.KOTLIN_ARCHIVE) }
 }
 
 group = rootProject.group.toString()

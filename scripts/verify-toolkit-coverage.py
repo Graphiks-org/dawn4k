@@ -17,6 +17,8 @@ MODULES = toolkit_ci.MODULES
 COMMON_TARGETS = {"jvm", "android", "macosArm64", "linuxX64", "iosArm64", "iosSimulatorArm64", "iosX64", "tvosArm64", "tvosSimulatorArm64"}
 DECLARED = {MODULES[0]: COMMON_TARGETS}
 NATIVE_NAMES = {"macos_arm64": "macosArm64", "linux_x64": "linuxX64", "ios_arm64": "iosArm64", "ios_simulator_arm64": "iosSimulatorArm64", "ios_x64": "iosX64", "tvos_arm64": "tvosArm64", "tvos_simulator_arm64": "tvosSimulatorArm64"}
+PUBLISHED_MODULES = ("dawn4k-native", "dawn4k", "dawn4k-webgpu-toolkit")
+LEGACY_TARGET_PUBLICATIONS = tuple(f"{module}-{target.lower()}" for module in PUBLISHED_MODULES for target in NATIVE_NAMES.values())
 # Only the headless presentation runs the headless GPU cases; presentation surfaces
 # (metal/x11/wayland/win32/android) are covered by the live window tests, the old default.
 GPU_TESTS = {
@@ -86,6 +88,16 @@ def verify_runtime_archives(root, version):
             if module == "dawn4k-webgpu-toolkit-android":
                 if "org.graphiks.dawn4k.webgpu.toolkit.surface.AndroidNativeWindow" not in rules or "native <methods>" not in rules:
                     raise VerificationError("Surface AAR does not publish its JNI consumer keep rules")
+
+def verify_archive_publication(root, version):
+    """Each published module ships its native platforms as one Kotlin archive, without per-target publications."""
+    base = root / "org/graphiks/webgpu"
+    for module in PUBLISHED_MODULES:
+        if not (base / module / version / f"{module}-{version}.kar.xz").is_file():
+            raise VerificationError(f"{module}: missing Kotlin archive {module}-{version}.kar.xz")
+    legacy = sorted(name for name in LEGACY_TARGET_PUBLICATIONS if (base / name).is_dir())
+    if legacy:
+        raise VerificationError(f"per-target publications beside the Kotlin archives: {legacy}")
 
 def verify_metadata(metadata):
     if set(metadata) != set(MODULES):
@@ -215,9 +227,11 @@ def main():
             documents[module] = json.loads(path.read_text())
         verify_metadata(documents)
         verify_runtime_archives(args.metadata_root, args.version)
+        verify_archive_publication(args.metadata_root, args.version)
         counts = " ".join(f"{module.rsplit('-', 1)[-1]}={len(targets)}" for module, targets in DECLARED.items())
         print(f"Published Kotlin variants: {counts}")
         print("Verified four JVM runtimes, both Android ABIs and JNI consumer keep rules")
+        print("Verified the Kotlin archive of each published module")
     reports = list(args.report)
     if args.report_dir:
         reports += sorted(args.report_dir.rglob("summary.json"))
