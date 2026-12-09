@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Xcode 26 is required by Compose Multiplatform 1.11.1 for the iOS link.
+          # Xcode 26 links iOS and tvOS with Compose Multiplatform 1.13.0 and Kotlin 2.5.0.
           - os: macos-26
             backend: Metal
             android-tools: '15641748'
