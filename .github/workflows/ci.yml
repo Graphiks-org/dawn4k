@@ -136,6 +136,11 @@ jobs:
         if: steps.test-strategy.outputs.strategy == 'fast-track'
         run: ./gradlew jvmTest -Pdawn.acid.ignoreFailures=true --no-daemon --continue --stacktrace
 
+      # The task drops DISPLAY itself and renders on CPU Skia pixels without any AWT window.
+      - name: Headless Wayland scene probe
+        if: runner.os == 'Linux' && steps.test-strategy.outputs.strategy == 'deep'
+        run: ./gradlew :dawn4k-demo:runComposeSceneWaylandProbe --no-daemon --stacktrace
+
       - name: Boot Apple simulators for Metal tests
         if: runner.os == 'macOS' && steps.test-strategy.outputs.strategy == 'deep'
         run: |
