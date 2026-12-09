@@ -1,9 +1,11 @@
 package org.graphiks.dawn4k.demo
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asComposeCanvas
@@ -43,6 +45,7 @@ internal class ParticleComposeScene(
     onClose: () -> Unit,
     onViewportBounds: (LogicalViewport) -> Unit,
     onControlBounds: ((String, LogicalViewport) -> Unit)? = null,
+    content: (@Composable () -> Unit)? = null,
 ) : AutoCloseable {
     private val owner = Thread.currentThread()
     private val dispatcher = SceneOwnerDispatcher(owner)
@@ -69,7 +72,7 @@ internal class ParticleComposeScene(
     init {
         require(ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) { "Wayland BGRA frames require little-endian pixels" }
         scene.setContent {
-            ParticleDemoContent(controller, false, onClose, onViewportBounds,
+            content?.invoke() ?: ParticleDemoContent(controller, false, onClose, onViewportBounds,
                 viewport = { Box(it) }, onControlBounds = onControlBounds)
         }
     }
@@ -129,6 +132,7 @@ internal class ParticleComposeScene(
     fun pointer(type: PointerEventType, x: Float, y: Float, pressed: Boolean) {
         requireOwner()
         dispatcher.drain()
+        Snapshot.sendApplyNotifications()
         if (!window.isWindowFocused || raster == null) return
         scene.sendPointerEvent(type, Offset(x * scale, y * scale),
             buttons = PointerButtons(isPrimaryPressed = pressed),
@@ -138,6 +142,7 @@ internal class ParticleComposeScene(
     fun key(key: Key, type: KeyEventType, shift: Boolean = false) {
         requireOwner()
         dispatcher.drain()
+        Snapshot.sendApplyNotifications()
         if (!window.isWindowFocused || raster == null) return
         scene.sendKeyEvent(KeyEvent(key, type, isShiftPressed = shift))
     }
