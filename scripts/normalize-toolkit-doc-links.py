@@ -6,11 +6,17 @@ import re
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 
-# Both classes are internal in the backend. The renderer nevertheless links their
-# names when it displays the containing public class's internal constructor.
+# Non-public declarations the renderer still links by page path while it emits
+# no member pages at all: it inlines public members into their class page
+# (index.md#anchor), so only these paths dangle. They are internal backend types
+# shown through a public class's internal constructor, and internal or private
+# members referenced from public KDoc ([checkThread], [execution], [retire]).
 NON_PUBLIC_PAGES = {
     "dawn4k/org.graphiks.dawn4k.internal/-dawn-runtime/index.md",
     "dawn4k/org.graphiks.dawn4k.internal/-device-session/index.md",
+    "dawn4k-webgpu-toolkit/org.graphiks.dawn4k.webgpu.toolkit/-dawn-execution-owner/check-thread.md",
+    "dawn4k-webgpu-toolkit/org.graphiks.dawn4k.webgpu.toolkit/-dawn4k-web-gpu-toolkit-extension/execution.md",
+    "dawn4k-webgpu-toolkit/org.graphiks.dawn4k.webgpu.toolkit/-shared-retirement/retire.md",
 }
 
 MARKDOWN_LINK = re.compile(r"\[([^\]\n]+)\]\(([^\s)]+)\)")
